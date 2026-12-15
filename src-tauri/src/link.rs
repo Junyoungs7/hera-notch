@@ -7,7 +7,7 @@ use std::time::{Duration, Instant};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Manager};
-use tauri_plugin_store::StoreExt;
+use crate::HeraStore;
 
 /// store `link.cfg` (link.enabled 는 따로)
 #[derive(Clone, Serialize, Deserialize, PartialEq, Debug)]
@@ -27,7 +27,7 @@ pub struct Cfg {
     /// sub: 중심 PC 주소 (비우면 같은 네트워크에서 자동으로 찾음)
     pub server: String,
     /// 넘어가기(0.2.6): "" 또는 "now" = 가장자리에 닿으면 바로 · "tap" = 두 번 툭(input::DOUBLE_TAP_MS 안에 다시 닿아야).
-    /// 옛 deskflow 때 남은 doubleTap 값은 쓰지 않는다(준영님 PC에 true 로 남아 있어 기본이 바뀐다).
+    /// 옛 deskflow 때 남은 doubleTap 값은 쓰지 않는다(개발 PC에 true 로 남아 있어 기본이 바뀐다).
     pub cross: String,
 }
 
@@ -377,7 +377,7 @@ fn hello_after_ready(app: &AppHandle, pk: &str) {
 fn on_msg(app: &AppHandle, pk: &str, m: &Value) {
     match m["t"].as_str().unwrap_or("") {
         "unpair" => {
-            let (a, k) = (app.clone(), pk.to_string());
+            let (a, k) = (crate::app(), pk.to_string());
             std::thread::spawn(move || peer_unpaired(&a, &k)); // 받는 실 밖에서(그 연결을 닫는다)
         }
         // 상대가 연결 해제(0.2.7): 짝은 두고, 이쪽도 [연결] 전까지 다시 걸지 않는다
@@ -535,7 +535,7 @@ fn edge_drop(app: &AppHandle, files: Vec<String>, mac_side: String, pos: f64, pt
         let (cx, cy) = (e[0] + e[2] / 2.0, e[1] + e[3] / 2.0);
         ((cx - pt.0 as f64).abs() + (cy - pt.1 as f64).abs()) as i64
     }).map(|g| g.dev);
-    let app = app.clone();
+    let app = crate::app();
     std::thread::spawn(move || {
         let Some(c) = ready().into_iter().find(|c| dev.as_ref().is_none_or(|d| *d == c.peer_pk)) else { return };
         for f in files {
@@ -550,18 +550,16 @@ pub fn shared(app: &AppHandle, k: &str) -> bool {
 }
 
 /// 시작 (1번): 입력 엔진 · 가장자리 끌어 놓기 · 상태
-pub fn start(app: AppHandle) {
-    let _ = APP.set(app.clone());
-    let a = app.clone();
+pub fn start(app: &AppHandle) {
+    let _ = APP.set(app.clone()); // setup = 메인 스레드 (한 번)
+    let a = crate::app();
     let _ = lf::RECV_DIR.set(Box::new(move || recv_dir(&a)));
     near_start(&app);
     #[cfg(windows)]
     {
-        let a = app.clone();
         crate::input::start(
             move |e| {
-                let a = a.clone();
-                std::thread::spawn(move || on_input(&a, e)); // 훅 안에서는 오래 머물지 않는다
+                std::thread::spawn(move || on_input(crate::app(), e)); // 훅 안에서는 오래 머물지 않는다 · AppHandle 복제 없이
             },
             |pk, v| {
                 if let Some(c) = ready().into_iter().find(|c| c.peer_pk == pk) {
@@ -569,7 +567,7 @@ pub fn start(app: AppHandle) {
                 }
             },
         );
-        let a = app.clone();
+        let a = crate::app();
         crate::edge::on_drop(move |files, side, pos, pt| edge_drop(&a, files, side, pos, pt));
     }
     refresh(&app);
@@ -587,7 +585,7 @@ fn near_start(app: &AppHandle) {
         return; // 시험판: 사내망에 알리지 않고, 진짜 헤라가 쓸 24811 도 잡지 않는다
     }
     let me = my_pk(app);
-    let (a1, a2, a3) = (app.clone(), app.clone(), app.clone());
+    let (a1, a2, a3) = (crate::app(), crate::app(), crate::app());
     let m = me.clone();
     crate::link_near::listen(
         move || m.clone(),
@@ -886,8 +884,8 @@ pub fn recv_dir(app: &AppHandle) -> std::path::PathBuf {
 static OUT_NAMES: Mutex<Vec<(u32, String)>> = Mutex::new(Vec::new());
 
 /// 연결 하나의 이벤트 처리 (pk = 그 연결의 상대 — Peer 이벤트로 안다)
-fn sink(app: &AppHandle) -> lf::Sink {
-    let app = app.clone();
+fn sink(_app: &AppHandle) -> lf::Sink {
+    let app = crate::app();
     let me = Arc::new(Mutex::new(String::new()));
     Arc::new(move |e: lf::Event| {
         if let lf::Event::Peer { pk, .. } = &e {
@@ -975,10 +973,9 @@ fn sink(app: &AppHandle) -> lf::Sink {
                 let sub = format!(r"{name} · 선반과 다운로드\Hera에 있어요");
                 let file = path.clone();
                 if shown {
-                    let a = app.clone();
                     std::thread::spawn(move || {
                         std::thread::sleep(std::time::Duration::from_millis(1900));
-                        crate::tray::toast_with(&a, "recv", &format!("{from}에서 파일을 받았어요"), &sub, &file);
+                        crate::tray::toast_with(crate::app(), "recv", &format!("{from}에서 파일을 받았어요"), &sub, &file);
                     });
                 } else {
                     crate::tray::toast_with(&app, "recv", &format!("{from}에서 파일을 받았어요"), &sub, &file);
@@ -986,13 +983,13 @@ fn sink(app: &AppHandle) -> lf::Sink {
             }
             lf::Event::Msg { msg } => on_msg(&app, &pk, msg),
             lf::Event::Peer { state, .. } if state == "ready" => {
-                let a = app.clone();
                 let k = pk.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_millis(50)); // CONNS 등록 뒤
-                    keep_name(&a, &k);
-                    hello_after_ready(&a, &k);
-                    refresh(&a);
+                    let a = crate::app();
+                    keep_name(a, &k);
+                    hello_after_ready(a, &k);
+                    refresh(a);
                     let _ = a.emit("link-devices", ());
                 });
             }
@@ -1001,10 +998,10 @@ fn sink(app: &AppHandle) -> lf::Sink {
                 if read_cfg(&app).1.role == "sub" {
                     crate::input::inject(&json!({ "t": "leave" }));
                 }
-                let a = app.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_millis(50));
-                    refresh(&a);
+                    let a = crate::app();
+                    refresh(a);
                     let _ = a.emit("link-devices", ());
                 });
             }
@@ -1091,7 +1088,7 @@ fn peer_unpaired(app: &AppHandle, pk: &str) {
     if devs.len() != n {
         save_devices(app, &devs);
     }
-    crate::people::people_forget(app.clone(), pk.to_string());
+    crate::people::people_forget(pk.to_string());
     for c in CONNS.lock().unwrap().iter().filter(|c| c.peer_pk == pk) {
         c.close();
     }
@@ -1124,14 +1121,13 @@ pub fn files_start(app: &AppHandle) {
             return;
         }
     };
-    let a = app.clone();
+    let a = crate::app();
     std::thread::spawn(move || {
         for st in listener.incoming().flatten() {
             let (on, c) = read_cfg(&a);
             if !on || c.role == "sub" {
                 continue; // 꺼져 있거나 받는 쪽인 동안 들어온 접속은 닫는다 (drop)
             }
-            let a = a.clone();
             let peer = st.peer_addr().ok().map(|x| x.ip());
             std::thread::spawn(move || {
                 let on_conn = |c: Option<Arc<Conn>>| {
@@ -1180,8 +1176,8 @@ pub fn files_start(app: &AppHandle) {
 }
 
 /// 받는 쪽: 중심 PC 의 파일 채널에 접속해 둔다 (끊기면 2→4→…30초 뒤 다시). 주소 = 설정에 적은 것, 없으면 비콘으로 찾기
-fn files_client(app: &AppHandle) {
-    let app = app.clone();
+fn files_client(_app: &AppHandle) {
+    let app = crate::app();
     std::thread::spawn(move || {
         let mut wait = 2u64;
         loop {
@@ -1346,10 +1342,10 @@ pub fn unpair(app: &AppHandle, id: Option<String>) {
     set_held_all(app, held(app).into_iter().filter(|k| !forget.contains(k)).collect());
     save_devices(app, &devs); // 곧장 파일로(save_devices 가 저장)
     crate::log_to("control.log", &format!("unpair {} → {} gone", id.as_deref().map(short).unwrap_or_else(|| "all".into()), forget.len()));
-    let a = app.clone();
+    let a = crate::app();
     std::thread::spawn(move || {
         for pk in &forget {
-            crate::people::people_forget(a.clone(), pk.clone()); // 짝 맺을 때 사람으로도 등록했다(register_person) — 같이 지운다
+            crate::people::people_forget(pk.clone()); // 짝 맺을 때 사람으로도 등록했다(register_person) — 같이 지운다
         }
         let conns: Vec<Arc<Conn>> = CONNS.lock().unwrap().iter().filter(|c| forget.contains(&c.peer_pk)).cloned().collect(); // 잠금 밖에서 보낸다
         for c in conns {

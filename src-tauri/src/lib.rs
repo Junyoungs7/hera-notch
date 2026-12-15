@@ -34,7 +34,28 @@ use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Emitter, Manager, PhysicalSize, WebviewUrl, WebviewWindow, WebviewWindowBuilder, WindowEvent};
 use tauri_plugin_autostart::{MacosLauncher, ManagerExt};
-use tauri_plugin_store::StoreExt;
+
+
+/// 설정 저장소. ⚠ tauri_plugin_store 의 `store()` 는 부를 때마다 AppHandle 을 복제했다 버린다. AppHandle 안에는 tao 의 Rc(스레드 안전하지 않은 참조 수)가 있어,
+/// 메인 스레드 밖에서 3초마다 복제하면 그 수가 어긋나 힙이 깨졌다 (0.3.x · 1.0.2 덤프 — 0xc0000374). 뿌리는 vendor/tao 의 Rc → Arc (Cargo.toml patch),
+/// 여기서는 자주 도는 길의 복제를 없앤다: 이미 연 저장소는 복제 없이 빌려 온다
+/// 메인 스레드에서 한 번 넣어 둔 AppHandle — 다른 스레드는 복제하지 말고 이걸 빌려 쓴다 (HeraStore 주석의 이유)
+static APP_H: std::sync::OnceLock<AppHandle> = std::sync::OnceLock::new();
+pub fn app() -> &'static AppHandle {
+    APP_H.get().expect("setup 전")
+}
+
+pub trait HeraStore {
+    fn store(&self, path: &str) -> tauri_plugin_store::Result<std::sync::Arc<tauri_plugin_store::Store<tauri::Wry>>>;
+}
+impl<M: Manager<tauri::Wry>> HeraStore for M {
+    fn store(&self, path: &str) -> tauri_plugin_store::Result<std::sync::Arc<tauri_plugin_store::Store<tauri::Wry>>> {
+        match tauri_plugin_store::StoreExt::get_store(self, path) {
+            Some(s) => Ok(s),
+            None => tauri_plugin_store::StoreExt::store(self, path), // 처음 한 번 (setup — 메인 스레드)
+        }
+    }
+}
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 /// 바탕화면 오버레이(물결 · 끌기 받침 · 포탈 · 가장자리 띠 · 커서 찾기)가 켜져 있나.
@@ -175,7 +196,7 @@ pub(crate) fn open_fx(app: &AppHandle, kind: &str) -> tauri::Result<()> {
         }
     }
     // 안전망: 웹뷰가 멈춰 onDone 이 안 와도 40초 뒤 파괴 (그 사이 새 효과가 열렸으면 그대로)
-    let (h, gen) = (app.clone(), FX_GEN.fetch_add(1, Ordering::Relaxed) + 1);
+    let (h, gen) = (crate::app(), FX_GEN.fetch_add(1, Ordering::Relaxed) + 1);
     std::thread::spawn(move || {
         std::thread::sleep(std::time::Duration::from_secs(40));
         if FX_GEN.load(Ordering::Relaxed) == gen {
@@ -337,6 +358,11 @@ fn link_unpair(app: AppHandle, id: Option<String>) {
 /// 이어질 기기 목록 + 지금 이어졌나 (설정 · 노치)
 #[tauri::command(async)]
 fn link_devices(app: AppHandle) -> Vec<serde_json::Value> {
+    devices_json(&app)
+}
+
+/// link_devices 의 몸통 — 다른 스레드(제어 통로)는 AppHandle 을 복제하지 않고 이걸 부른다
+pub fn devices_json(app: &AppHandle) -> Vec<serde_json::Value> {
     let on = link::connected(&app);
     let role = link::read_cfg(&app).1.role;
     let held = link::held(&app); // 연결 해제한 기기 (0.2.7)
@@ -430,7 +456,8 @@ fn notch_alerts() -> serde_json::Value {
 
 /// 노치 알림에 답 · 닫기: 허락 → mobile-ask 이벤트(ARA 가 받음), 짝 확인 → 그 숫자 확인, 나머지는 그냥 뺌
 #[tauri::command(async)]
-fn notch_answer(app: AppHandle, seq: u64, allow: bool) -> Result<(), String> {
+fn notch_answer(seq: u64, allow: bool) -> Result<(), String> {
+    let app = app();
     let Some((kind, key)) = watch::notch_alert_take(seq) else { return Ok(()) };
     match kind.as_str() {
         #[cfg(windows)]
@@ -454,7 +481,7 @@ fn notch_answer(app: AppHandle, seq: u64, allow: bool) -> Result<(), String> {
 #[tauri::command(async)]
 fn notch_devices(app: AppHandle) -> Vec<serde_json::Value> {
     #[allow(unused_mut)]
-    let mut v: Vec<serde_json::Value> = link_devices(app.clone())
+    let mut v: Vec<serde_json::Value> = devices_json(&app)
         .into_iter()
         .map(|d| serde_json::json!({ "id": d["id"], "name": d["name"], "kind": if d["os"] == "mac" { "mac" } else { "pc" }, "on": d["files"] == true }))
         .collect();
@@ -609,6 +636,7 @@ pub fn run() {
                 let bak = file.with_file_name(format!("hera.json.bak-{ts}"));
                 eprintln!("hera.json 이 깨져 있어 {}로 옮기고 새로 만든다: {:?}", bak.display(), std::fs::rename(&file, &bak));
             }
+            let _ = APP_H.set(app.handle().clone()); // setup = 메인 스레드
             let s = app.store("hera.json")?;
             for (k, _) in s.entries() {
                 if old_key(&k) {
@@ -620,7 +648,7 @@ pub fn run() {
             // 엔진 (화면 없이도): 연결 · 입력 · 클립보드 · 파일 · 사람 · 자동 업데이트 · 제어 통로
             // 시험판은 --sim-link 일 때만 연결을 켠다 (127.0.0.1 만 · 비콘 없음 — link_sleep_check.py)
             if !sim() || has_arg("--sim-link") {
-                link::start(h.clone());
+                link::start(h);
                 link::files_start(h);
             }
             if !sim() {
@@ -639,7 +667,7 @@ pub fn run() {
                 }
             }
             control::start(h);
-            let a = h.clone();
+            let a = crate::app();
             listen_store(h, move |k, _| {
                 if matches!(k, "deco.enabled" | "locator.enabled" | "notch.monitor" | "notch.dwell" | "notch.place") {
                     watch::RECHECK.store(true, Ordering::Relaxed); // 2초 기다리지 않고 바로 적용
@@ -683,7 +711,7 @@ pub fn run() {
 
 /// 화면을 메인 스레드에서 켠다 (헤드리스로 돌던 엔진 · 제어 통로 show_ui / overlay). all = 노치 · 트레이까지
 pub(crate) fn start_later(app: &AppHandle, all: bool) {
-    let h = app.clone();
+    let h = crate::app();
     let _ = app.run_on_main_thread(move || {
         if let Err(e) = if all { start_ui(&h) } else { start_overlay(&h) } {
             crash_log(&format!("start_ui: {e}"));
@@ -708,7 +736,7 @@ fn start_overlay(app: &AppHandle) -> tauri::Result<()> {
             }
         }
     });
-    watch::start(app.clone());
+    watch::start();
     link::apply(); // 가장자리 띠
     Ok(())
 }
@@ -723,7 +751,7 @@ fn start_ui(app: &AppHandle) -> tauri::Result<()> {
     // 노치: 고른 모니터 위 가운데에 투명 창 하나를 늘 둔다 — 닫혀 있으면 히트 rect 0개라 클릭은 전부 아래로 (watch 루프가 자리 · 열기 · 닫기)
     let nw = overlay(app, "notch", if sim() { "&sim=1" } else { "" }, notch::WIN)?;
     // 판 모양 밖은 아무것도 안 그림(빈 영역에서 시작). 판은 연기 유리 — 흐림 없는 반투명 막(88%)을 CSS 가 그리고
-    // 투명 웹뷰라 뒤가 살짝 비친다. OS 흐림(Acrylic · accent)은 안 씀: 포커스 없는 창에선 단색으로 떨어짐(준영님 실기)
+    // 투명 웹뷰라 뒤가 살짝 비친다. OS 흐림(Acrylic · accent)은 안 씀: 포커스 없는 창에선 단색으로 떨어짐(사용자 실기)
     watch::notch_region(ui::hwnd(&nw), &[]);
     if !sim() {
         watch::notch_hotkey_start();

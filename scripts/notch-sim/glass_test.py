@@ -1,10 +1,10 @@
 # 글라스(창 뒤 흐림)가 노치 모양을 따라가는지 시험 — DWM 단계(WebView2 없이 Win32 창 하나).
 #   python glass_test.py run <캡처 폴더>   숨은 데스크톱에서 방식별 자식 창을 띄워 API 결과 · 맞춤 시험 · 캡처를 모음 (사용자 화면 안 건드림)
-#   python glass_test.py show [방식]       준영님이 직접: 주 모니터 위 가운데에 8초 띄웠다 꺼짐(포커스 안 가져감). 방식 = smoke | backdrop | accent | corner
+#   python glass_test.py show [방식]       사용자가 직접: 주 모니터 위 가운데에 8초 띄웠다 꺼짐(포커스 안 가져감). 방식 = smoke | backdrop | accent | corner
 # 방식: backdrop = Win11 DWMWA_SYSTEMBACKDROP_TYPE(Acrylic) + 판 모양 SetWindowRgn
 #       accent   = SetWindowCompositionAttribute(ACRYLICBLURBEHIND, Win10 방식 · window-vibrancy 의 acrylic 과 같음) + SetWindowRgn
 #       corner   = 판 크기 창 + DWMWA_WINDOW_CORNER_PREFERENCE(둥글게) + backdrop (모양은 DWM 모서리만)
-#       smoke    = 연기 유리(준영님 결정): 흐림 없는 어두운 막 88% · 위 가는 빛 선 · 판 모양(8px 뜬 둥근 섬). 낟알은 GDI 로 안 그림.
+#       smoke    = 연기 유리(사용자 결정): 흐림 없는 어두운 막 88% · 위 가는 빛 선 · 판 모양(8px 뜬 둥근 섬). 낟알은 GDI 로 안 그림.
 #                  보기만 같게 하려고 이 시험은 LAYERED 알파(창 전체 88%)를 씀 — 앱은 LAYERED 없이 투명 웹뷰 + 창 영역으로 같은 모습을 그림
 import sys as _sys; _sys.stdout.reconfigure(encoding="utf-8", errors="replace"); _sys.stderr.reconfigure(encoding="utf-8", errors="replace")  # 이 PC 콘솔은 cp949 — 한글 · '—' 출력에서 죽지 않게
 import ctypes, ctypes.wintypes as W, json, os, subprocess, sys, time

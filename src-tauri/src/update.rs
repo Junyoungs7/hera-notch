@@ -46,11 +46,11 @@ async fn run(app: &AppHandle) -> Result<Option<String>, String> {
 }
 
 /// 시작 때 한 번: 1분 뒤 첫 확인, 그다음 3시간마다 (실패는 조용히 — 다음에 다시)
-pub fn start(app: &AppHandle) {
+pub fn start(_app: &AppHandle) {
     if URL.is_none() {
         return;
     }
-    let app = app.clone();
+    let app = crate::app();
     tauri::async_runtime::spawn(async move {
         tokio::time::sleep(Duration::from_secs(60)).await;
         loop {

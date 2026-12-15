@@ -1,6 +1,6 @@
 [package]
 name = "hera"
-version = "1.0.2"
+version = "1.0.3"
 edition = "2021"
 
 [lib]
@@ -73,7 +73,12 @@ opt-level = "s"
 lto = true
 codegen-units = 1
 panic = "abort"
-# 0.2.7: 줄 정보 pdb 를 남긴다(exe 코드는 같음) — 0.2.5·0.2.6 이 준영님 PC에서 죽었는데(힙 손상·Arc 깨짐) 기호가 없어 어디서인지 못 읽었다.
+# 0.2.7: 줄 정보 pdb 를 남긴다(exe 코드는 같음) — 0.2.5·0.2.6 이 개발 PC에서 죽었는데(힙 손상·Arc 깨짐) 기호가 없어 어디서인지 못 읽었다.
 # CrashDumps\hera.exe.*.dmp 를 release/plugin/hera-<판>.pdb 로 읽는다.
 debug = "line-tables-only"
 strip = "none"
+
+# tao 의 Windows 이벤트 루프 실행기 참조 수를 Rc → Arc 로 (vendor/tao/src/platform_impl/windows/event_loop/runner.rs 의 hera 주석).
+# tao 를 올릴 때 같은 두 줄을 다시 고치거나, 위에서 고쳐졌으면 이 patch 를 뺀다
+[patch.crates-io]
+tao = { path = "vendor/tao" }

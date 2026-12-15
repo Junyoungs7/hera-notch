@@ -11,7 +11,7 @@ use std::time::{Duration, Instant};
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter};
-use tauri_plugin_store::StoreExt;
+use crate::HeraStore;
 
 use crate::link_files::{self as lf, Conn};
 
@@ -135,10 +135,9 @@ pub fn start(app: &AppHandle) {
     let me = lf::hex(&lf::public_of(&cfg(app).secret));
     match TcpListener::bind((Ipv4Addr::UNSPECIFIED, PORT)) {
         Ok(listener) => {
-            let a = app.clone();
+            let a = crate::app();
             std::thread::spawn(move || {
                 for s in listener.incoming().flatten() {
-                    let a = a.clone();
                     let peer = s.peer_addr().ok().map(|x| x.ip());
                     std::thread::spawn(move || {
                         let r = lf::run(s, true, &cfg(&a), sink(&a, Mode::Incoming, peer), &hold_pairing);
@@ -151,7 +150,7 @@ pub fn start(app: &AppHandle) {
         }
         Err(e) => eprintln!("people: 포트 {PORT}를 열 수 없어요: {e}"),
     }
-    let a = app.clone();
+    let a = crate::app();
     let pk = me.clone();
     std::thread::spawn(move || loop {
         if enabled(&a) {
@@ -165,7 +164,7 @@ pub fn start(app: &AppHandle) {
         }
         std::thread::sleep(Duration::from_secs(3));
     });
-    let a = app.clone();
+    let a = crate::app();
     std::thread::spawn(move || {
         let Ok(sock) = UdpSocket::bind((Ipv4Addr::UNSPECIFIED, BEACON)) else {
             eprintln!("people: 비콘 포트 {BEACON}를 열 수 없어요");
@@ -227,8 +226,8 @@ enum Mode {
 
 /// 연결 1개의 이벤트 처리
 /// ip = 상대 주소 (등록할 때 기억 — 자동 찾기가 막힌 망에서도 다시 찾게)
-fn sink(app: &AppHandle, mode: Mode, ip: Option<std::net::IpAddr>) -> lf::Sink {
-    let app = app.clone();
+fn sink(_app: &AppHandle, mode: Mode, ip: Option<std::net::IpAddr>) -> lf::Sink {
+    let app = crate::app();
     let peer = Arc::new(Mutex::new((String::new(), String::new()))); // (이름, pk)
     Arc::new(move |e: lf::Event| {
         // 제어 통로(ARA): 받기 · 보내기 진행 · 결과를 기기 link-files 와 같은 꼴 + pk 로
@@ -362,15 +361,15 @@ pub fn summary(app: &AppHandle) -> Value {
 
 /// 등록 요청: 근처 사람(pk)에게 접속 → 양쪽에 같은 숫자 → 확인은 people_confirm
 #[tauri::command]
-pub fn people_pair(app: AppHandle, pk: String) -> Result<(), String> {
+pub fn people_pair(pk: String) -> Result<(), String> {
     let addr = addr_of(&pk).ok_or("지금 근처에 없어요")?;
-    pair_at(app, addr)
+    pair_at(addr)
 }
 
 /// IP 주소로 등록 요청 ("192.168.0.12" 또는 "192.168.0.12:24812") — 자동 찾기(브로드캐스트)가 막힌 망
 #[tauri::command]
-pub fn people_pair_ip(app: AppHandle, ip: String) -> Result<(), String> {
-    pair_at(app, parse_addr(&ip).ok_or("IP 주소를 확인해 주세요 (예: 192.168.0.12)")?)
+pub fn people_pair_ip(ip: String) -> Result<(), String> {
+    pair_at(parse_addr(&ip).ok_or("IP 주소를 확인해 주세요 (예: 192.168.0.12)")?)
 }
 
 /// "1.2.3.4" · "1.2.3.4:5" · 호스트 이름 → 주소 (포트가 없으면 PORT)
@@ -390,7 +389,8 @@ pub fn people_my_ip() -> Option<String> {
     lf::lan_ip().map(|i| i.to_string())
 }
 
-fn pair_at(app: AppHandle, addr: SocketAddr) -> Result<(), String> {
+fn pair_at(addr: SocketAddr) -> Result<(), String> {
+    let app = crate::app();
     let s = TcpStream::connect_timeout(&addr, Duration::from_secs(4)).map_err(|e| format!("연결하지 못했어요 — 상대 Hera가 켜져 있는지, 방화벽을 허용했는지 확인해 주세요 ({e})"))?;
     std::thread::spawn(move || {
         let r = lf::run(s, false, &cfg(&app), sink(&app, Mode::Pair, Some(addr.ip())), &hold_pairing);
@@ -438,7 +438,8 @@ pub fn people_pairing() -> Option<Value> {
 
 /// 등록 지우기 (상대 쪽 등록은 남는다 — 이쪽이 받지 않을 뿐)
 #[tauri::command]
-pub fn people_forget(app: AppHandle, pk: String) {
+pub fn people_forget(pk: String) {
+    let app = crate::app();
     if let Ok(s) = app.store("hera.json") {
         s.delete(format!("people:{pk}"));
     }
@@ -446,12 +447,12 @@ pub fn people_forget(app: AppHandle, pk: String) {
 }
 
 /// 등록한 사람에게 접속해 준비된 연결 (6초). 상대가 나를 지웠으면 숫자 확인으로 넘어가지 않고 실패
-fn open(app: &AppHandle, pk: &str) -> Result<Arc<Conn>, String> {
+fn open(_app: &AppHandle, pk: &str) -> Result<Arc<Conn>, String> {
     let addr = addr_of(pk).ok_or("지금 Hera가 꺼져 있거나 근처에 없어요")?;
     let s = TcpStream::connect_timeout(&addr, Duration::from_secs(4)).map_err(|e| e.to_string())?;
     let (tx, rx) = channel::<Arc<Conn>>();
     let tx = Mutex::new(Some(tx));
-    let a = app.clone();
+    let a = crate::app();
     std::thread::spawn(move || {
         let _ = lf::run(s, false, &cfg(&a), sink(&a, Mode::Send, None), &|c| match c {
             Some(c) if c.is_ready() => {
@@ -498,8 +499,8 @@ pub fn send_files(app: &AppHandle, pk: &str, paths: &[String]) {
 
 /// 파일들을 등록한 사람에게 (스레드)
 #[tauri::command]
-pub fn people_send(app: AppHandle, pk: String, paths: Vec<String>) {
-    std::thread::spawn(move || send_files(&app, &pk, &paths));
+pub fn people_send(pk: String, paths: Vec<String>) {
+    std::thread::spawn(move || send_files(crate::app(), &pk, &paths));
 }
 
 /// 글·코드 조각 상한 (보내는 쪽 · 받는 쪽 같게)

@@ -16,7 +16,7 @@ use base64::Engine;
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
 use tauri::{AppHandle, Emitter};
-use tauri_plugin_store::StoreExt;
+use crate::HeraStore;
 
 pub const PORT: u16 = 24820;
 const TOKEN_TTL: Duration = Duration::from_secs(5 * 60);
@@ -207,7 +207,7 @@ pub fn set_on(app: &AppHandle, on: bool) -> Result<(), String> {
     let stop = Arc::new(AtomicBool::new(false));
     s.stop = Some(stop.clone());
     drop(s);
-    let a = app.clone();
+    let a = crate::app();
     if std::thread::Builder::new().name("hera-mobile-serve".into()).spawn(move || serve(a, l, stop)).is_err() {
         st().stop = None;
         return Err("폰 연결 서버를 시작하지 못했어요".into());
@@ -493,12 +493,12 @@ impl Drop for Slot {
     }
 }
 
-fn serve(app: AppHandle, l: TcpListener, stop: Arc<AtomicBool>) {
+fn serve(app: &'static AppHandle, l: TcpListener, stop: Arc<AtomicBool>) {
     while !stop.load(Ordering::Relaxed) {
         match l.accept() {
             Ok((s, peer)) => {
                 let Some(slot) = Slot::take(peer.ip()) else { continue }; // 전체 32 · IP 당 6 넘으면 s 는 여기서 닫힌다
-                let a = app.clone();
+                let a = crate::app();
                 // 스레드를 못 만들면 그 연결만 버린다 (panic=abort 로 엔진이 죽지 않게) — 클로저와 같이 slot 이 풀린다
                 let _ = std::thread::Builder::new().name("hera-mobile".into()).spawn(move || {
                     let _slot = slot;

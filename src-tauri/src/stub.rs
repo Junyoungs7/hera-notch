@@ -6,14 +6,13 @@ const NA: &str = "이 플랫폼에서는 아직 지원하지 않아요 (docs/mac
 
 pub mod watch {
     use std::sync::atomic::AtomicBool;
-    use tauri::AppHandle;
 
     pub static FULLSCREEN: AtomicBool = AtomicBool::new(false);
     pub static RECHECK: AtomicBool = AtomicBool::new(false);
     pub fn add_overlay(_: &'static str, _: isize) {}
     pub fn remove_overlay(_: &str) {}
     pub fn set_rects(_: &str, _: Vec<[f64; 4]>) {}
-    pub fn start(_: AppHandle) {}
+    pub fn start() {}
     pub fn notch_sim(_: (f64, f64, bool, bool, bool)) {}
     pub static NOTCH_KEY: AtomicBool = AtomicBool::new(false);
     pub static NOTCH_CLOSE: AtomicBool = AtomicBool::new(false);
@@ -68,6 +67,5 @@ pub mod launch {
 }
 
 pub mod shell {
-    use tauri::AppHandle;
-    pub fn start(_: AppHandle) {}
+    pub fn start() {}
 }

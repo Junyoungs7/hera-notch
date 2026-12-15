@@ -19,8 +19,7 @@ mod imp {
     /// 웹뷰 프로세스가 죽으면 되살린다: 렌더러(모든 창이 하나를 같이 씀 — BROWSER_ARGS) 꺼짐 · 응답 없음 → 그 창 다시 읽기,
     /// WebView2 브라우저 프로세스 꺼짐(모든 창이 죽음) → 앱 다시 시작. 이유는 crash.log
     pub fn revive_on_crash(win: &WebviewWindow) -> tauri::Result<()> {
-        use tauri::Manager;
-        let (app, label) = (win.app_handle().clone(), win.label().to_string());
+        let (app, label) = (crate::app(), win.label().to_string());
         win.with_webview(move |wv| unsafe {
             use webview2_com::Microsoft::Web::WebView2::Win32::*;
             let Ok(core) = wv.controller().CoreWebView2() else { return };

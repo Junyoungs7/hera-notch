@@ -1,4 +1,4 @@
-# 헤라 자료 백업 되돌리기 (준영님이 직접 돌림): 떠 있는 헤라 엔진을 quit 로 끄고 → 지금 자료 폴더는 이름만 바꿔 남기고 → 백업을 제자리로 복사.
+# 헤라 자료 백업 되돌리기 (사용자가 직접 돌림): 떠 있는 헤라 엔진을 quit 로 끄고 → 지금 자료 폴더는 이름만 바꿔 남기고 → 백업을 제자리로 복사.
 #   python D:/AI/hera-notch/scripts/restore-hera-backup.py <백업 폴더 이름>        예) dev.hera.dock-backup-1214
 # 지우는 것은 없다(지금 폴더 = dev.hera.dock-before-restore-<시각>). ARA 는 헤라가 하나도 없으면 몇 초 안에 엔진을 다시 띄우므로 끄자마자 바로 바꾼다.
 # --id dev.hera.notchsim : 시험판 자료로 시험할 때만

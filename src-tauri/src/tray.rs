@@ -34,8 +34,8 @@ pub fn set_connected(app: &AppHandle, on: bool) {
     if CONNECTED.swap(on, Ordering::Relaxed) == on {
         return;
     }
-    let a = app.clone();
     let _ = app.run_on_main_thread(move || {
+        let a = crate::app(); // 복제 없이 (다른 스레드에서 복제하면 tao Rc 가 어긋난다)
         let (Some(t), Some(base)) = (a.tray_by_id("main"), a.default_window_icon()) else { return };
         let icon = if on { Image::new_owned(dot_rgba(base.rgba(), base.width(), base.height()), base.width(), base.height()) } else { base.clone().to_owned() };
         let _ = t.set_icon(Some(icon));

@@ -4,7 +4,7 @@ use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
 use tauri::{AppHandle, Emitter};
-use tauri_plugin_store::StoreExt;
+use crate::HeraStore;
 use windows::core::BOOL;
 use windows::Win32::Foundation::{HWND, LPARAM, POINT, RECT};
 use windows::Win32::System::SystemInformation::GetLocalTime;
@@ -607,8 +607,9 @@ pub fn left_down() -> bool {
     unsafe { GetAsyncKeyState(VK_LBUTTON.0 as i32) < 0 }
 }
 
-pub fn start(app: AppHandle) {
+pub fn start() {
     std::thread::spawn(move || unsafe {
+        let app = crate::app(); // 복제 없이 (이 스레드는 메인이 아니다 — HeraStore 주석)
         let mut prev_lb = false;
         let mut drag_out = false; // Hera 창 밖에서 누른 채 끄는 중 (탐색기 파일 등)
         let mut press_at = (0, 0); // 누른 자리 — 실제로 끌어야 드래그
@@ -720,7 +721,7 @@ pub fn start(app: AppHandle) {
                         if season == Some(kind) {
                             season_shown = today;
                         }
-                        let h = app.clone();
+                        let h = crate::app();
                         tauri::async_runtime::spawn(async move {
                             if let Err(e) = crate::open_fx(&h, kind) {
                                 eprintln!("fx: {e}");

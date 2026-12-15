@@ -8,7 +8,7 @@ use std::sync::Mutex;
 
 use serde_json::{json, Value};
 use tauri::{AppHandle, Emitter, Listener, Manager};
-use tauri_plugin_store::StoreExt;
+use crate::HeraStore;
 
 pub const PORT: u16 = 24815;
 /// 밖으로 알리는 이벤트 (Tauri 이벤트 이름 그대로)
@@ -91,12 +91,12 @@ pub fn start(app: &AppHandle) {
             broadcast(json!({ "event": ev, "data": data }).to_string());
         });
     }
-    let app = app.clone();
+    let app = crate::app();
     std::thread::Builder::new()
         .name("hera-control".into())
         .spawn(move || {
             for s in listener.incoming().flatten() {
-                let (app, token) = (app.clone(), token.clone());
+                let token = token.clone();
                 std::thread::spawn(move || {
                     let _ = serve(&app, s, &token);
                 });
@@ -133,7 +133,7 @@ fn serve(app: &AppHandle, s: TcpStream, token: &str) -> std::io::Result<()> {
     let t0 = std::time::Instant::now();
     // 0.2.4: hello 가 막히면(노트북 0.2.3 — 포트는 듣는데 답 없음) 어느 단계에서 멈췄는지 3초 뒤 control.log 에 남기고 계속 기다린다
     let (htx, hrx) = std::sync::mpsc::channel();
-    let a = app.clone();
+    let a = crate::app();
     std::thread::spawn(move || {
         let _ = htx.send(status(&a));
     });
@@ -234,7 +234,7 @@ fn status(app: &AppHandle) -> Value {
     STEP.store(4, Relaxed);
     let link = crate::link::status();
     STEP.store(5, Relaxed);
-    let devices = crate::link_devices(app.clone());
+    let devices = crate::devices_json(app);
     STEP.store(0, Relaxed);
     json!({
         "version": app.package_info().version.to_string(),
@@ -265,7 +265,7 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
     let arg = |k: &str| r[k].clone();
     match r["cmd"].as_str().unwrap_or("") {
         "status" => Ok(status(app)),
-        "devices" => Ok(json!(crate::link_devices(app.clone()))),
+        "devices" => Ok(json!(crate::devices_json(app))),
         "enable" => {
             store_set(app, "link.enabled", json!(arg("on").as_bool().ok_or("on: true/false")?))?;
             crate::link::apply();
@@ -349,7 +349,7 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
         "send_file" => {
             let path = arg("path").as_str().ok_or("path 가 필요해요")?.to_string();
             let dev = arg("dev").as_str().map(String::from);
-            let a = app.clone();
+            let a = crate::app();
             // 보내기는 오래 걸린다 → 바로 답하고 결과는 link-files 이벤트(sent)로
             std::thread::spawn(move || {
                 let _ = crate::link::send_file_to(&a, &path, None, dev.as_deref());
@@ -369,7 +369,7 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
             if let Ok(s) = app.store("hera.json") {
                 let _ = s.save();
             }
-            let a = app.clone();
+            let a = crate::app();
             std::thread::spawn(move || {
                 std::thread::sleep(std::time::Duration::from_millis(200)); // 답이 나간 뒤
                 a.exit(0);
@@ -422,8 +422,8 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
         "people" => Ok(crate::people::summary(app)),
         "people_pair" => {
             match (arg("pk").as_str(), arg("ip").as_str()) {
-                (Some(pk), _) => crate::people::people_pair(app.clone(), pk.into())?,
-                (None, Some(ip)) => crate::people::people_pair_ip(app.clone(), ip.into())?,
+                (Some(pk), _) => crate::people::people_pair(pk.into())?,
+                (None, Some(ip)) => crate::people::people_pair_ip(ip.into())?,
                 _ => return Err("pk 또는 ip 가 필요해요".into()),
             }
             Ok(Value::Null)
@@ -433,13 +433,13 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "people_forget" => {
-            crate::people::people_forget(app.clone(), arg("pk").as_str().ok_or("pk 가 필요해요")?.into());
+            crate::people::people_forget(arg("pk").as_str().ok_or("pk 가 필요해요")?.into());
             Ok(Value::Null)
         }
         "people_send" => {
             let pk = arg("pk").as_str().ok_or("pk 가 필요해요")?.to_string();
             let paths = files_arg(&arg("paths"))?;
-            crate::people::people_send(app.clone(), pk, paths); // 결과는 people-files 이벤트(sent)
+            crate::people::people_send(pk, paths); // 결과는 people-files 이벤트(sent)
             Ok(json!({ "started": true }))
         }
         // 0.3.0 글·코드 조각을 등록한 사람에게 (받는 쪽 선반 글 카드). 결과는 people-files {kind:"sent", text:true}
@@ -452,7 +452,7 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
             if text.chars().count() > crate::people::SNIP_MAX {
                 return Err(format!("{}자까지 보낼 수 있어요", crate::people::SNIP_MAX));
             }
-            let a = app.clone();
+            let a = crate::app();
             std::thread::spawn(move || crate::people::send_text(&a, &pk, &text));
             Ok(json!({ "started": true }))
         }
@@ -516,6 +516,41 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "notch_state" if crate::sim() => Ok(crate::watch::notch_state()),
+        // 여러 스레드가 동시에 설정 저장소를 n 번씩 연다 (AppHandle 복제 경합 재현). n=0 이면 지금까지 센 수
+        "store_stress" if crate::sim() => {
+            static DONE: std::sync::atomic::AtomicU64 = std::sync::atomic::AtomicU64::new(0);
+            let n = arg("n").as_u64().unwrap_or(0);
+            let old = arg("old") == true; // 고치기 전 경로 (부를 때마다 AppHandle 복제)
+            if n > 0 && arg("main") == true {
+                // 메인 스레드도 같은 참조 수를 바쁘게 건드린다 (실제 PC 처럼 — 창 · 마우스 이벤트)
+                std::thread::spawn(move || {
+                    for _ in 0..n {
+                        let _ = crate::app().run_on_main_thread(|| (0..200).for_each(|_| drop(crate::app().clone())));
+                        std::thread::sleep(std::time::Duration::from_micros(200));
+                    }
+                });
+            }
+            for _ in 0..arg("threads").as_u64().unwrap_or(0) {
+                let kind = arg("kind").as_str().unwrap_or("store").to_string();
+                let pause = arg("pause_us").as_u64().unwrap_or(0);
+                std::thread::spawn(move || {
+                    let a = crate::app();
+                    for _ in 0..n {
+                        match kind.as_str() {
+                            "win" => drop(a.get_webview_window("notch")),
+                            "emit" => drop(a.emit("sim-stress", ())),
+                            "clone" => drop(a.clone()),
+                            _ => drop(if old { tauri_plugin_store::StoreExt::store(a, "hera.json") } else { a.store("hera.json") }.map(|s| s.get("link.enabled"))),
+                        }
+                        DONE.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+                        if pause > 0 {
+                            std::thread::sleep(std::time::Duration::from_micros(pause)); // 오래 돌릴 때 (PC 를 무겁게 하지 않게)
+                        }
+                    }
+                });
+            }
+            Ok(json!(DONE.load(std::sync::atomic::Ordering::Relaxed)))
+        }
         // 이 프로세스가 등록한 raw input 수 — 0 이어야 헤라 창이 앞에 있어도 키보드 훅이 불린다
         #[cfg(windows)]
         "raw_input" if crate::sim() => Ok(json!(crate::input::raw_input_count())),
@@ -536,7 +571,7 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
         }
         "notch_answer" if crate::sim() => {
             // 노치 단추와 같은 길(tauri 명령 notch_answer)
-            crate::notch_answer(app.clone(), arg("seq").as_u64().ok_or("seq")?, arg("allow") == true)?;
+            crate::notch_answer(arg("seq").as_u64().ok_or("seq")?, arg("allow") == true)?;
             Ok(json!(true))
         }
         "notch_key" if crate::sim() => {
