@@ -1,0 +1,155 @@
+/* 노치 (?surface=notch) — 겉모습 기준: OFA agent_talk/hera-notch-v2.html 확정 조합 (계획서 9절 7).
+   연기 유리(준영님 결정 · 9절 7-1): 흐림 없는 반투명 어두운 막 88% + 위 가는 빛 선 + 아주 옅은 낟알. 투명 웹뷰 + 판 모양 창 영역이라 뒤가 살짝 비침.
+   OS 흐림(Acrylic)은 포커스 없는 창에서 단색으로 떨어져 안 씀. 맥 하드웨어 노치에 붙는 위 판만 먹색(.solid).
+   창은 자리마다 고정 크기(위 480×400 · 옆 280×480), 모양 · 모프는 이 안의 .notch 만 — 크기는 JS 용수철이 매 프레임 쓴다. */
+.nw {
+  --film: rgba(18, 20, 26, .88);
+  /* 낟알: 아주 옅은 잡음 한 장(128px 바둑) — 그리기는 판이 움직일 때만 */
+  --grain: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='128' height='128'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.9' numOctaves='2' stitchTiles='stitch'/%3E%3CfeColorMatrix values='0 0 0 0 1 0 0 0 0 1 0 0 0 0 1 0 0 0 .05 0'/%3E%3C/filter%3E%3Crect width='128' height='128' filter='url(%23n)'/%3E%3C/svg%3E");
+  --k: rgba(255, 255, 255, .08); --kh: rgba(255, 255, 255, .14); --kon: rgba(255, 255, 255, .2); --bd: rgba(255, 255, 255, .16);
+  --tx: #fff; --tx2: #eef0f4; --tx3: #b4bac3;
+  /* 강조 하나: ARA 파랑(#3b82f6) 계열에서 막 위에 보이는 밝은 쪽 */
+  --acc: #60a5fa; --on-acc: #0b1a33;
+  /* 상태 색: 알림 앞 동그라미에만 */
+  --ok: #6fe0a8; --ask: #ffd27a; --fail: #ff8f86;
+  --ease: cubic-bezier(0.23, 1, 0.32, 1);
+  /* 살짝 넘는 용수철(감쇠 0.82 · 0.4초) — 키 떼기 · 켜짐 · 떠오름 */
+  --pop: linear(0, 0.066, 0.226, 0.426, 0.618, 0.776, 0.893, 0.97, 1.015, 1.035, 1.039, 1.033, 1.023, 1.013, 1.005, 1, 0.997, 0.996, 0.997, 0.998, 1);
+  position: fixed; inset: 0; color: var(--tx);
+  font: 13px/1.45 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', system-ui, sans-serif;
+}
+.nw :where(button) { font: inherit; color: inherit; cursor: pointer; background: none; border: 0; padding: 0; }
+.nw :focus-visible { outline: 2px solid var(--acc); outline-offset: 2px; }
+.nw svg.i { width: 20px; height: 20px; flex: none; fill: none; stroke: currentColor; stroke-width: 1.75; stroke-linecap: round; stroke-linejoin: round; }
+.nw svg.s { width: 16px; height: 16px; }
+.nw code, .nw .nmono { font: 12px 'Cascadia Mono', Consolas, monospace; }
+
+/* ── 판: 화면 끝에서 8px 떠 있는 유리 섬 ── */
+.nw .notch { position: absolute; width: 120px; height: 0; border-radius: 22px; background: var(--grain), var(--film);
+  /* 안쪽 머리카락 선 + 위 가는 빛 선 — 창 영역 가장자리 계단을 가림 (바깥 그림자는 영역 밖이라 안 그림) */
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .12), inset 0 1px 0 rgba(255, 255, 255, .26); }
+.nw.top .notch { left: 50%; top: 8px; transform: translateX(-50%); }
+.nw.left .notch { left: 8px; top: 50%; transform: translateY(-50%); }
+.nw.right .notch { right: 8px; top: 50%; transform: translateY(-50%); }
+.nw .notch .clip { position: absolute; inset: 0; overflow: hidden; border-radius: inherit; }
+.nw .notch .nc { position: absolute; width: max-content; transition: opacity .12s ease; }
+.nw.top .nc { left: 50%; top: 0; transform: translateX(-50%); }
+.nw.left .nc { left: 0; top: 50%; transform: translateY(-50%); }
+.nw.right .nc { right: 0; top: 50%; transform: translateY(-50%); }
+/* 빨려 들어감: 내용이 먼저 0.08초에 빠지고 몸통은 JS 용수철(튐 없음)로 끝에 접힘 */
+.nw .notch.out { pointer-events: none; }
+.nw .notch.out .nc { opacity: 0; transition: opacity .08s ease; }
+
+/* 맥 하드웨어 노치에 붙는 위 판: 불투명 먹색 · 위 끝에 붙음 · 어깨 곡선 */
+.nw.solid { --film: #0c0d10; }
+.nw.solid .notch { top: 0; border-radius: 0 0 24px 24px; box-shadow: none; background: var(--film); }
+.nw.solid .notch::before, .nw.solid .notch::after { content: ''; position: absolute; top: 0; width: 12px; height: 12px; }
+.nw.solid .notch::before { left: -12px; background: radial-gradient(circle at 0 100%, transparent 11.5px, var(--film) 12px); }
+.nw.solid .notch::after { right: -12px; background: radial-gradient(circle at 100% 100%, transparent 11.5px, var(--film) 12px); }
+
+.nw .npad { padding: 12px; }
+.nw .kr { display: flex; gap: 8px; }
+.nw .kr + .kr { margin-top: 8px; }
+.nw .ncol { display: flex; flex-direction: column; gap: 8px; }
+
+/* ── 키: 아이콘만. 누르면 1.5px 들어가며 0.97, 떼면 살짝 넘어 제자리(키캡) ── */
+.nw .k { position: relative; width: 48px; height: 48px; display: grid; place-items: center; border-radius: 14px; color: var(--tx2); background: var(--k);
+  transition: transform .32s var(--pop), background-color .15s ease, color .15s ease, border-radius .3s var(--ease); }
+@media (hover: hover) and (pointer: fine) { .nw .k:hover { background: var(--kh); color: var(--tx); } }
+.nw .k:active { transform: translateY(1.5px) scale(.97); transition: transform .06s ease-out; }
+/* 켜진 기기 = 동그라미 + 강조색 (점 표시 없음) */
+.nw .k.dev.on { border-radius: 50%; background: var(--acc); color: var(--on-acc); }
+.nw .k.pulse { animation: k-pop .45s var(--pop); }
+@keyframes k-pop { 0% { transform: scale(.86); } 100% { transform: none; } }
+.nw .k.on:not(.dev) { color: var(--tx); background: var(--kon); }
+.nw .k.wide { width: 104px; grid-auto-flow: column; justify-content: start; gap: 10px; padding-left: 14px; }
+.nw .k.add { background: transparent; box-shadow: inset 0 0 0 1px var(--bd); }
+.nw .k.sm { width: 32px; height: 32px; border-radius: 10px; }
+.nw .k.pri { background: var(--acc); color: var(--on-acc); }
+/* 켜질 때 불티 6개가 키 둘레로 한 번 */
+.nw .sp { position: absolute; left: 50%; top: 50%; width: 0; height: 0; pointer-events: none; }
+.nw .sp i { position: absolute; width: 3px; height: 3px; margin: -1.5px; border-radius: 50%; background: var(--acc); opacity: 0; }
+.nw .pulse .sp i { animation: k-spark .5s cubic-bezier(.2, .7, .3, 1) forwards 40ms; }
+@keyframes k-spark { 0% { opacity: 1; transform: rotate(var(--a)) translateX(22px); } 100% { opacity: 0; transform: rotate(var(--a)) translateX(32px) scale(.3); } }
+/* 넘어가기: 두 화면 지도 + 지나가는 점 · 화살표가 늘었다 줄며 흐름 */
+.nw .mm { position: relative; display: flex; gap: 4px; align-items: center; }
+.nw .mm i { display: block; width: 22px; height: 16px; border-radius: 3px; box-shadow: inset 0 0 0 1.5px var(--tx3); }
+.nw .mm i + i { width: 18px; height: 13px; }
+.nw .k.on .mm i { box-shadow: inset 0 0 0 1.5px var(--acc); }
+.nw .mm b { position: absolute; left: 8px; top: 50%; width: 5px; height: 5px; margin-top: -2.5px; border-radius: 50%; background: var(--acc); opacity: 0; }
+.nw .flow .mm b { animation: k-dot .5s var(--ease); }
+.nw .flow > svg { animation: k-flow .55s var(--pop); }
+@keyframes k-dot { 0% { opacity: 1; } 100% { opacity: 0; transform: translateX(28px); } }
+@keyframes k-flow { 0% { transform: scaleX(.6); } 45% { transform: scaleX(1.25); } 100% { transform: none; } }
+
+/* 이름 꼬리표: 머물 때만 한 줄, 판 밖 유리 쪽지. 위 자리 = 판 8px 아래 가운데(판 높이는 키에 맞춤), 옆 자리 = 그 키 옆 */
+.nw .capx span { position: absolute; left: 0; right: 0; white-space: nowrap; }
+.nw .new { animation: cap-in .26s var(--ease) both; }
+.nw .old { animation: cap-out .14s ease-in forwards; }
+@keyframes cap-in { from { opacity: 0; transform: translateY(6px); filter: blur(3px); } }
+@keyframes cap-out { to { opacity: 0; transform: translateY(-5px); filter: blur(3px); } }
+.nw .capx { position: absolute; height: 28px; padding: 6px 12px; white-space: nowrap; border-radius: 14px; background: var(--film); font-size: 12px; color: var(--tx);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .14); opacity: 0; pointer-events: none; }
+.nw .capx .new { position: static; }
+.nw .capx .old { top: 6px; padding: 0 12px; }
+.nw.top .capx { left: 50%; transform: translateX(-50%); }
+.nw.left .capx { left: 88px; } .nw.right .capx { right: 88px; text-align: right; }
+.nw .capx.on { opacity: 1; }
+
+/* ── 알림 한 줄 ── */
+.nw .ar { display: flex; align-items: center; gap: 10px; padding: 10px 10px 10px 12px; width: 320px; }
+.nw.side .ar { width: 264px; }
+.nw .th { width: 32px; height: 32px; border-radius: 8px; flex: none; background: linear-gradient(180deg, #9cc8ea 0, #f1d7a6 56%, #477a55 57%, #2e5839); }
+.nw .ic { width: 32px; height: 32px; border-radius: 50%; flex: none; display: grid; place-items: center; }
+.nw .ic.ask { color: var(--ask); background: color-mix(in srgb, var(--ask) 16%, transparent); }
+.nw .ic.ok { color: var(--ok); background: color-mix(in srgb, var(--ok) 16%, transparent); }
+.nw .ic.fail { color: var(--fail); background: color-mix(in srgb, var(--fail) 16%, transparent); }
+.nw .tx1 { flex: 1; min-width: 0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.nw .tx1 em { font-style: normal; color: var(--tx2); }
+.nw .ck path { stroke-dasharray: 24; }
+.nw .enter .ck path { animation: ck-draw .36s var(--ease) both 120ms; }
+@keyframes ck-draw { from { stroke-dashoffset: 24; } }
+.nw .mini { display: flex; align-items: center; gap: 6px; padding: 0 14px; height: 32px; font-size: 12px; }
+.nw .mini svg { color: var(--ask); }
+
+/* ── 설정 ── */
+.nw .nset { width: 240px; }
+.nw .nsh { display: flex; align-items: center; gap: 8px; }
+.nw .nsh b { font-size: 13px; font-weight: 600; }
+.nw .sl { font-size: 12px; color: var(--tx2); margin: 12px 0 6px; display: flex; align-items: center; justify-content: space-between; }
+.nw .seg { position: relative; display: flex; padding: 2px; border-radius: 12px; background: var(--k); }
+.nw .sg { position: relative; z-index: 1; flex: 1; height: 28px; border-radius: 10px; font-size: 12px; color: var(--tx2); transition: color .2s; }
+.nw .sg[aria-pressed='true'] { color: var(--tx); }
+/* 고른 칸: 밝은 바탕 위에서도 흰 글이 4.5:1 넘게 — 채움은 옅게, 머리카락 선으로 구분 */
+.nw .seg .hl { position: absolute; top: 2px; height: 28px; border-radius: 10px; background: rgba(255, 255, 255, .06); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .28); }
+.nw .mons { position: relative; height: 56px; border-radius: 12px; background: var(--k); }
+.nw .nmon { position: absolute; border-radius: 4px; box-shadow: inset 0 0 0 1.5px var(--tx3); font-size: 12px; color: var(--tx2); display: grid; place-items: center; }
+.nw .nmon[aria-pressed='true'] { box-shadow: inset 0 0 0 2px var(--acc); color: var(--tx); }
+/* 끄개: 손잡이가 갈 쪽으로 늘었다 앉음 */
+.nw .more { margin-left: auto; height: 28px; padding: 0 10px; border-radius: 8px; font-size: 12px; color: var(--tx2); background: var(--k); transition: background-color .15s ease, color .15s ease; }
+@media (hover: hover) and (pointer: fine) { .nw .more:hover { background: var(--kh); color: var(--tx); } }
+.nw .mini { cursor: default; }
+/* 사용자가 닫아 둔 허락: 평소 판 맨 위 한 줄 */
+.nw .npad > .mini { height: 24px; padding: 0 4px; margin-bottom: 8px; }
+/* 허락 글: 한 줄, 커서를 올리면 세 줄까지 (긴 명령을 확인하고 누르게) */
+.nw .ar:hover .tx1 { white-space: normal; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; }
+.nw .tg { position: relative; width: 36px; height: 20px; border-radius: 10px; background: var(--k); box-shadow: inset 0 0 0 1px var(--bd); transition: background-color .2s ease; }
+.nw .tg::after { content: ''; position: absolute; left: 2px; top: 2px; width: 16px; height: 16px; border-radius: 8px; background: var(--tx2);
+  transition: transform .32s var(--pop), width .12s ease, background-color .2s; }
+.nw .tg:active::after { width: 22px; }
+.nw .tg[aria-checked='true'] { background: var(--acc); }
+.nw .tg[aria-checked='true']::after { transform: translateX(16px); background: var(--on-acc); }
+.nw .tg[aria-checked='true']:active::after { transform: translateX(10px); }
+
+/* ── 차례로 떠오름 · 알림 흘러나옴 — 새로 펼칠 때만 ── */
+.nw .enter .it { animation: rise .44s var(--pop) both; animation-delay: calc(90ms + var(--i, 0) * 30ms); }
+.nw.top .enter .it { --from: translateY(-10px); } .nw.left .enter .it { --from: translateX(-10px); } .nw.right .enter .it { --from: translateX(10px); }
+@keyframes rise { from { opacity: 0; transform: var(--from) scale(.92); filter: blur(2px); } 60% { filter: none; } to { opacity: 1; transform: none; } }
+.nw .enter .ar { animation: flow-in .42s var(--ease) both 80ms; }
+@keyframes flow-in { from { opacity: 0; transform: translateY(-8px); filter: blur(4px); } }
+
+/* 움직임 줄이기: 모프(JS 가 바로 끝 크기) · 차례 · 번짐 · 불티 · 흐림 다 끄고 0.15초 흐려짐만 */
+@media (prefers-reduced-motion: reduce) {
+  .nw *, .nw *::before, .nw *::after { animation: none !important; transition-duration: 0s !important; }
+  .nw .notch { transition: opacity .15s ease !important; }
+}

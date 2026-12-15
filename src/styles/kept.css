@@ -1,0 +1,27 @@
+/* 화면 효과 · 모니터 배치 캔버스 — 예전 v2/v3 에서 지금 쓰는 것만 */
+:root {
+  --font: 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', sans-serif;
+  --text: var(--t1); --text-2: var(--t2); --text-3: var(--t3); --line: var(--stroke); --line-strong: var(--stroke); --fill: var(--card); --fill-2: var(--card2); --field: var(--card);
+  --glass-strong: var(--solid); --glass-plate: var(--solid); --glass-sheen: linear-gradient(transparent, transparent); --spec: 0 0 0 0 transparent; --shadow: 0 8px 24px rgba(0, 0, 0, .3); --blur-lens: none;
+  --ease-out: cubic-bezier(.2, .8, .2, 1); --spring-smooth: cubic-bezier(.2, .9, .3, 1); --dur-smooth: 400ms;
+}
+/* ── 전체화면 효과: 캔버스 1장. 들어올 때 1.5초, 나갈 때 2.5초 페이드 ── */
+.fx { position: fixed; inset: 0; width: 100%; height: 100%; z-index: 25; /* 독(30)·Island(40) 아래 */ pointer-events: none; opacity: 0; transition: opacity 1500ms var(--ease-out); }
+.fx[data-show='true'] { opacity: 1; }
+.fx[data-sky='true'][data-show='true'] { opacity: 0.85; } /* 하늘 효과: 바탕화면이 살짝 비치게 */
+.fx[data-show='false'] { transition: opacity 2500ms ease-in-out; }
+.mon-wrap { display: flex; flex-direction: column; gap: 6px; margin: 0 4px; }
+.mon-canvas { position: relative; align-self: center; border-radius: 12px; background: var(--fill); box-shadow: inset 0 0 0 1px var(--line); overflow: hidden; touch-action: none; }
+.mon { position: absolute; display: grid; place-items: center; border-radius: 4px; font-size: 10px; font-weight: 650; color: var(--text-2); background: var(--fill-2); box-shadow: inset 0 0 0 1px var(--line-strong); user-select: none; }
+.mon[data-mac='true'] { color: #fff; background: linear-gradient(160deg, #3a8bff, #1f5fd0); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.25); cursor: grab; transition: transform 160ms var(--ease-out), box-shadow 160ms; }
+.mon[data-drag='true'] { cursor: grabbing; transform: scale(1.03); box-shadow: 0 6px 18px rgba(10, 90, 255, 0.45), inset 0 0 0 1px rgba(255, 255, 255, 0.4); z-index: 2; }
+.mon span { overflow: hidden; max-width: 92%; text-overflow: ellipsis; white-space: nowrap; }
+.mon-link { position: absolute; border-radius: 2px; background: #5ab0ff; box-shadow: 0 0 8px #3c9aff; animation: fade 200ms ease-out; z-index: 3; pointer-events: none; }
+.mon-hint, .mon-limit { font-size: 11px; color: var(--text-2); }
+.mon-limit { color: #d9822b; }
+.mon-sizes { display: flex; flex-wrap: wrap; align-items: center; gap: 6px; font-size: 11px; color: var(--text-2); }
+.mon-sizes label { display: flex; align-items: center; gap: 3px; }
+.mon-sizes input { width: 52px; padding: 4px 6px; border: 0; border-radius: 7px; background: var(--field); box-shadow: inset 0 0 0 1px var(--line); }
+@media (prefers-reduced-motion: reduce) {
+  .mon[data-mac='true'] { animation: none; transition: none; }
+}

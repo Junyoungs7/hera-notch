@@ -1,0 +1,157 @@
+/* Hera for Windows — Windows 11 Fluent (승인 시안 .omc/prototypes/win-tray-v3.html). 시스템 밝게/어둡게를 따른다. */
+:root {
+  --bg: #202020; --card: rgba(255, 255, 255, .055); --card2: rgba(255, 255, 255, .085); --stroke: rgba(255, 255, 255, .08);
+  --t1: #fff; --t2: rgba(255, 255, 255, .79); --t3: rgba(255, 255, 255, .55); --accent: #60cdff; --onacc: #003049;
+  --panel: rgba(32, 32, 32, .86); --solid: #2b2b2b; --danger: #ff99a4; --ok: #6ccb5f;
+  --ease: cubic-bezier(.1, .9, .2, 1); --spring: cubic-bezier(.34, 1.56, .64, 1);
+}
+@media (prefers-color-scheme: light) {
+  :root {
+    --bg: #f3f3f3; --card: rgba(255, 255, 255, .7); --card2: rgba(255, 255, 255, .95); --stroke: rgba(0, 0, 0, .07);
+    --t1: #1b1b1b; --t2: rgba(0, 0, 0, .72); --t3: rgba(0, 0, 0, .5); --accent: #005fb8; --onacc: #fff;
+    --panel: rgba(243, 243, 243, .88); --solid: #fbfbfb; --danger: #c42b1c; --ok: #0f7b0f;
+  }
+}
+* { box-sizing: border-box; }
+html, body, #root { margin: 0; height: 100%; }
+body { font: 14px/1.43 'Segoe UI Variable Text', 'Segoe UI', 'Malgun Gothic', sans-serif; color: var(--t1); background: transparent; overflow: hidden; -webkit-font-smoothing: antialiased; user-select: none; }
+button { font: inherit; color: inherit; }
+input, textarea { font: inherit; color: inherit; user-select: text; }
+:focus-visible { outline: 2px solid var(--t1); outline-offset: 1px; }
+
+/* 스위치 · 작은 단추 */
+.sw { all: unset; width: 40px; height: 20px; border-radius: 10px; border: 1px solid color-mix(in srgb, var(--t1) 55%, transparent); position: relative; cursor: pointer; flex: none; transition: background 120ms; }
+.sw::after { content: ''; position: absolute; left: 4px; top: 4px; width: 12px; height: 12px; border-radius: 50%; background: var(--t2); transition: transform 160ms var(--ease); }
+.sw[aria-checked='true'] { background: var(--accent); border-color: transparent; }
+.sw[aria-checked='true']::after { transform: translateX(20px); background: var(--onacc); }
+.sw:focus-visible { outline: 2px solid var(--t1); outline-offset: 2px; }
+.ib { all: unset; width: 28px; height: 28px; border-radius: 4px; display: grid; place-items: center; cursor: pointer; color: var(--t2); flex: none; }
+.ib:hover { background: var(--card2); color: var(--t1); }
+.ib:disabled { opacity: .4; cursor: default; background: none; }
+.ib svg { width: 16px; height: 16px; }
+.ib.go { color: var(--accent); }
+.link { all: unset; color: var(--accent); font-size: 12px; cursor: pointer; }
+.btn { all: unset; height: 32px; padding: 0 12px; border-radius: 4px; display: inline-flex; align-items: center; gap: 6px; font-size: 13px; cursor: pointer; background: var(--card2); border: 1px solid var(--stroke); color: var(--t1); }
+.btn:hover { background: color-mix(in srgb, var(--card2) 70%, var(--t1) 6%); }
+.btn.pri { background: var(--accent); color: var(--onacc); border-color: transparent; }
+.btn.danger { color: var(--danger); }
+.btn:disabled { opacity: .45; cursor: default; }
+.btn svg { width: 14px; height: 14px; }
+.inp { width: 100%; font: inherit; color: var(--t1); background: var(--card); border: 1px solid var(--stroke); border-bottom: 1px solid color-mix(in srgb, var(--t1) 40%, transparent); border-radius: 4px; padding: 6px 10px; outline: none; }
+.inp:focus { background: var(--card2); border-bottom: 2px solid var(--accent); padding-bottom: 5px; }
+.mono { font-family: 'Cascadia Mono', Consolas, monospace; font-size: 12px; }
+
+/* ── 설정 창 (보통 Windows 창) ──
+   color-scheme 은 불투명한 보통 창에만 (루트에 두면 투명 창 바탕이 어둡게 칠해진다) */
+.set { color-scheme: dark; }
+@media (prefers-color-scheme: light) { .set { color-scheme: light; } }
+.set { display: flex; height: 100%; background: var(--bg); }
+.set nav { width: 200px; flex: none; padding: 12px 8px; display: flex; flex-direction: column; gap: 2px; }
+.set nav button { all: unset; height: 36px; padding: 0 12px; border-radius: 4px; display: flex; align-items: center; gap: 12px; cursor: pointer; position: relative; font-size: 14px; }
+.set nav button:hover { background: var(--card); }
+.set nav button[aria-current='page'] { background: var(--card2); }
+.set nav button[aria-current='page']::before { content: ''; position: absolute; left: 0; top: 10px; bottom: 10px; width: 3px; border-radius: 2px; background: var(--accent); }
+.set nav svg { width: 16px; height: 16px; }
+.set nav .dot { width: 8px; height: 8px; border-radius: 50%; margin-left: auto; background: #8a8a8a; }
+.set nav .dot[data-st='ok'] { background: var(--ok); }
+.set main { flex: 1; overflow-y: auto; padding: 20px 28px 32px 16px; user-select: text; }
+.set h1 { font: 600 28px/36px 'Segoe UI Variable Display', 'Segoe UI', sans-serif; margin: 0 0 16px; }
+.set h2 { font-size: 14px; font-weight: 600; margin: 20px 0 8px; }
+.row { display: flex; align-items: center; gap: 16px; min-height: 64px; padding: 12px 16px; background: var(--card); border: 1px solid var(--stroke); border-radius: 6px; margin-bottom: 4px; }
+.row .tt { flex: 1; min-width: 0; }
+.row .tt b { display: block; font-weight: 400; }
+.row .tt small { display: block; color: var(--t3); font-size: 12px; }
+.row select { font: inherit; color: var(--t1); background: var(--card2); border: 1px solid var(--stroke); border-radius: 4px; height: 32px; padding: 0 8px; }
+.row select option { background: var(--solid); }
+.tabs { display: flex; gap: 4px; margin: 0 0 12px; border-bottom: 1px solid var(--stroke); }
+.tabs button { all: unset; padding: 8px 12px; cursor: pointer; color: var(--t2); position: relative; }
+.tabs button[aria-selected='true'] { color: var(--t1); font-weight: 600; }
+.tabs button[aria-selected='true']::after { content: ''; position: absolute; left: 12px; right: 12px; bottom: -1px; height: 3px; border-radius: 2px; background: var(--accent); }
+.note-line { color: var(--t3); font-size: 12px; margin: 8px 0; }
+.set .card { background: var(--card); border: 1px solid var(--stroke); border-radius: 6px; padding: 4px 0; }
+.set .srow { display: flex; align-items: center; gap: 10px; padding: 8px 16px; }
+.set .srow .tt { flex: 1; }
+.set .srow .tt small { color: var(--t3); font-size: 12px; }
+.set .sel select { font: inherit; color: var(--t1); background: var(--card2); border: 1px solid var(--stroke); border-radius: 4px; height: 30px; }
+.set .keycap { all: unset; min-width: 64px; text-align: center; cursor: pointer; }
+.set kbd { font: 12px/1 'Segoe UI', sans-serif; padding: 4px 8px; border: 1px solid var(--stroke); border-bottom-width: 2px; border-radius: 4px; background: var(--card2); }
+.presets { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; }
+.presets button { all: unset; cursor: pointer; padding: 10px 12px; border-radius: 6px; background: var(--card); border: 1px solid var(--stroke); }
+.presets button[aria-checked='true'] { border-color: var(--accent); }
+.presets b { display: block; font-weight: 600; }
+.presets small { color: var(--t3); font-size: 12px; }
+.kbrow { display: flex; gap: 4px; margin: 10px 0; }
+.kbrow span { flex: 1; padding: 6px; border-radius: 4px; background: var(--card); border: 1px solid var(--stroke); text-align: center; font-size: 12px; }
+.kbrow span.chg { border-color: var(--accent); }
+.kbrow span.wide { flex: 3; }
+.kbrow b, .kbrow small { display: block; }
+.kbrow small { color: var(--t3); }
+.say { position: fixed; left: 50%; bottom: 20px; transform: translateX(-50%); padding: 8px 16px; border-radius: 4px; background: var(--solid); border: 1px solid var(--stroke); box-shadow: 0 8px 24px rgba(0, 0, 0, .3); font-size: 13px; }
+
+/* ── 끌기 오버레이: 흔들면 뜨는 받침 · 가장자리 포탈 (시안 v3) ── */
+.pad { position: fixed; z-index: 30; display: grid; gap: 8px; padding: 10px; border-radius: 16px; background: var(--bg); border: 1px solid var(--stroke);
+  box-shadow: 0 1px 0 rgba(255, 255, 255, .08) inset, 0 24px 60px rgba(0, 0, 0, .45), 0 4px 14px rgba(0, 0, 0, .25);
+  transform: translate(-50%, -100%) translateY(-22px); transform-origin: 50% 110%; animation: pad-in 420ms var(--spring) both; }
+@keyframes pad-in { from { transform: translate(-50%, -100%) translateY(-6px) scale(.55); opacity: 0; } }
+.pad .ph { display: flex; justify-content: center; font-size: 11px; color: var(--t3); letter-spacing: .02em; }
+.pad .row2 { display: flex; gap: 8px; }
+.pad::after { content: ''; position: absolute; left: 50%; bottom: -7px; width: 14px; height: 14px; transform: translateX(-50%) rotate(45deg); background: var(--bg); border-right: 1px solid var(--stroke); border-bottom: 1px solid var(--stroke); }
+.pz { position: relative; width: 148px; height: 112px; border-radius: 12px; display: grid; place-items: center; align-content: center; gap: 8px; color: var(--t2); font-size: 13px; font-weight: 600; text-align: center;
+  background: var(--card); border: 1px solid var(--stroke); transition: transform 260ms var(--spring), background 160ms, box-shadow 200ms, color 160ms; }
+.pz small { display: block; font-size: 11px; font-weight: 400; color: var(--t3); margin-top: 2px; }
+.pz .orb { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; position: relative; transition: transform 300ms var(--spring); }
+.pz .orb svg { width: 22px; height: 22px; position: relative; z-index: 1; }
+.pz[data-z='shelf'] .orb { background: linear-gradient(160deg, #ffd66b, #f59f00); color: #3d2600; box-shadow: 0 6px 16px rgba(245, 159, 0, .35); }
+.pz[data-z='mac'] .orb { background: radial-gradient(circle at 50% 50%, #0b1a3a 35%, #1d5fc4 70%, #59c3ff 100%); color: #e6f6ff; box-shadow: 0 6px 18px rgba(60, 154, 255, .45); }
+.pz[data-z='mac'] .orb::before { content: ''; position: absolute; inset: -3px; border-radius: 50%; background: conic-gradient(from 0deg, transparent, #9be3ff, transparent 35%, #4aa8ff 60%, transparent 75%, #d9f4ff 92%, transparent);
+  -webkit-mask: radial-gradient(closest-side, transparent 78%, #000 80%); mask: radial-gradient(closest-side, transparent 78%, #000 80%); animation: spin 2.4s linear infinite; }
+.pz[aria-disabled='true'] { opacity: .5; }
+.pz[aria-disabled='true'] .orb { filter: grayscale(1); }
+.pz[aria-disabled='true'] .orb::before { animation: none; display: none; }
+.pz.over { transform: translateY(-4px) scale(1.06); color: var(--t1); }
+.pz.over .orb { transform: scale(1.14); }
+.pz[data-z='shelf'].over { background: color-mix(in srgb, #f5a700 16%, var(--card)); box-shadow: 0 0 0 2px #f5b329, 0 12px 28px rgba(245, 159, 0, .28); }
+.pz[data-z='mac'].over { background: color-mix(in srgb, #3c9aff 18%, var(--card)); box-shadow: 0 0 0 2px #5cb6ff, 0 12px 30px rgba(60, 154, 255, .4); }
+.pz[data-z='mac'].over .orb::before { animation-duration: .8s; }
+.pz.done .orb { animation: gulp 420ms var(--spring); }
+@keyframes gulp { 0% { transform: scale(1.14); } 40% { transform: scale(.82); } 100% { transform: scale(1); } }
+@keyframes spin { to { transform: rotate(360deg); } }
+.portal { position: fixed; width: 380px; height: 640px; transform-origin: 380px 320px; pointer-events: none; z-index: 25; }
+.portal-hint { position: fixed; z-index: 26; transform: translate(-50%, -50%); font-size: 12px; font-weight: 600; padding: 6px 12px; border-radius: 14px; background: rgba(8, 24, 52, .78); color: #d6f0ff; border: 1px solid rgba(140, 210, 255, .35);
+  opacity: 0; transition: opacity 160ms; pointer-events: none; white-space: nowrap; }
+.portal-hint.on { opacity: 1; }
+.suck { position: fixed; z-index: 27; width: 44px; height: 54px; border-radius: 6px; display: grid; place-items: center; font-size: 11px; font-weight: 700; color: #fff; pointer-events: none; box-shadow: 0 0 18px rgba(120, 200, 255, .6); }
+@media (prefers-reduced-motion: reduce) { @keyframes pn-fade { from { opacity: 0; } } .pad { animation: pn-fade 140ms; } .pz[data-z='mac'] .orb::before { animation: none; } }
+
+/* 받는 포탈: 파일이 들어간 트레이 아이콘 자리에 빛 고리 */
+.recv-ring { position: fixed; z-index: 27; width: 34px; height: 34px; margin: -17px 0 0 -17px; border-radius: 50%; pointer-events: none; box-shadow: 0 0 0 2px rgba(150, 220, 255, .9), 0 0 18px 4px rgba(96, 205, 255, .6); animation: recv-ring 560ms cubic-bezier(.2, .8, .3, 1) both; }
+@keyframes recv-ring { from { transform: scale(.4); opacity: 1; } to { transform: scale(1.6); opacity: 0; } }
+@media (prefers-reduced-motion: reduce) { .recv-ring { animation: none; opacity: 0; } }
+/* 끌기 오버레이: 사람 포탈 (gates) · 받침의 사람 줄 — 시안 people */
+.pchip .av { width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; font-size: 15px; background: var(--c); box-shadow: 0 6px 16px rgba(0, 0, 0, .45); border: 2px solid rgba(255, 255, 255, .25); transition: transform 200ms cubic-bezier(.34, 1.56, .64, 1); }
+.pchip.over .av { transform: scale(1.22); border-color: #fff; box-shadow: 0 0 0 3px var(--accent), 0 10px 24px rgba(0, 0, 0, .5); }
+.pchip.done .av, .gate.done .ring { animation: gulp 420ms cubic-bezier(.34, 1.56, .64, 1); }
+.gate { position: fixed; z-index: 29; width: 0; height: 0; animation: gate-in 220ms ease-out backwards; }
+@keyframes gate-in { from { opacity: 0; } }
+.gate .ring { position: absolute; left: -58px; top: -58px; width: 116px; height: 116px; border-radius: 50%; transform: scale(.72); transition: transform 360ms cubic-bezier(.34, 1.56, .64, 1);
+  background: radial-gradient(circle, #050b1c 30%, color-mix(in srgb, var(--c) 70%, #000) 62%, var(--c) 80%, transparent 82%); box-shadow: 0 0 30px var(--c); }
+.gate.mac .ring { background: radial-gradient(circle, #050b1c 30%, #1d5fc4 62%, #59c3ff 80%, transparent 82%); box-shadow: 0 0 30px #59c3ff; }
+.gate .ring::before { content: ""; position: absolute; inset: -4px; border-radius: 50%; background: conic-gradient(transparent, rgba(255, 255, 255, .7), transparent 40%, rgba(255, 255, 255, .4), transparent 70%);
+  -webkit-mask: radial-gradient(closest-side, transparent 82%, #000 84%); mask: radial-gradient(closest-side, transparent 82%, #000 84%); animation: spin 2.2s linear infinite; }
+.gate.over .ring { transform: scale(1); }
+.gate.over .ring::before { animation-duration: .7s; }
+.gate label { position: absolute; top: -12px; white-space: nowrap; font-size: 12px; font-weight: 600; padding: 3px 9px; border-radius: 10px; background: rgba(0, 0, 0, .6); color: rgba(255, 255, 255, .85); transition: all 200ms; }
+.gate.right label { right: 50px; }
+.gate.left label { left: 50px; }
+.gate.over label { color: #fff; background: rgba(0, 0, 0, .8); }
+.pad .prow { display: flex; flex-wrap: wrap; gap: 6px; justify-content: center; max-width: 312px; }
+.pad .prow .plbl { flex-basis: 100%; text-align: center; font-size: 11px; color: var(--t3); letter-spacing: .02em; }
+.pchip { width: 70px; padding: 6px 0 4px; border-radius: 10px; background: var(--card); border: 1px solid var(--stroke); display: grid; justify-items: center; gap: 3px; font-size: 11px; color: var(--t2); }
+.pchip .av { width: 34px; height: 34px; font-size: 13px; color: #fff; box-shadow: none; }
+.pchip.over { color: var(--t1); background: color-mix(in srgb, var(--accent) 16%, var(--card)); }
+@media (prefers-reduced-motion: reduce) { .gate { animation: none; } .gate .ring::before { animation: none; } }
+/* 다른 Windows 기기 (맥은 .mac) — 사람 포탈 */
+.gate.win .ring { background: radial-gradient(circle, #050b1c 30%, #1f5fa8 62%, #60cdff 80%, transparent 82%); box-shadow: 0 0 30px #60cdff; }
+.presets.role { grid-template-columns: 1fr 1fr; }
+.pad .pz.dev.win .orb { background: linear-gradient(160deg, #3a8dde, #1f5fa8); color: #e6f6ff; }
+.pad .pz.dev.mac .orb { background: radial-gradient(circle at 50% 50%, #0b1a3a 35%, #1d5fc4 70%, #59c3ff 100%); color: #e6f6ff; }

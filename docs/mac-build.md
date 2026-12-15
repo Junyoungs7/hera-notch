@@ -1,0 +1,167 @@
+# 헤라 맥 빌드 (Apple Silicon)
+
+저장소: https://github.com/Junyoungs7/hera-notch (비공개) · 가지 `notch`
+
+맥에서 직접 빌드해요. GitHub Actions 는 쓰지 않아요. M 칩 맥만 지원하고, 서명은 ad-hoc 으로 시작해요.
+만든 파일은 리드가 받아 사이트에 올려요.
+
+## 0. 지금 어디까지 됐나
+
+| 단계 | 상태 | 맥에서 빌드하면 |
+|---|---|---|
+| 지금 (1.0.0 = 윈도우판) | 맥 몫 코드가 빈 자리 | 도구 확인용. 빌드는 되지만 노치는 안 나와요 |
+| M1 | 다음에 Claude 가 올림 | 켜지고, 독 · ⌘Tab 에 안 보이고, 메뉴 막대 아이콘(설정 · 끄기) |
+| M2~M8 | 차례로 | 6장 |
+
+그래서 오늘 할 일은 1~3장(준비 → 받기 → 시험 빌드)이에요. M1 이 올라오면 4장 한 줄로 다시 빌드해요.
+
+## 1. 처음 한 번 — 도구 준비
+
+터미널에서 위에서부터 한 줄씩 해요.
+
+```sh
+xcode-select --install                                   # clang · codesign · hdiutil (창이 뜨면 설치)
+/bin/bash -c "$(curl -fsSL https://raw.githubusercontent.com/Homebrew/install/HEAD/install.sh)"   # Homebrew
+brew install node gh                                     # Node 20 이상 · GitHub CLI
+curl https://sh.rustup.rs -sSf | sh -s -- -y             # Rust
+source "$HOME/.cargo/env"
+rustup default 1.95.0                                    # 윈도우와 같은 판
+rustup target add aarch64-apple-darwin                   # M 칩 대상 (보통 이미 있음)
+```
+
+확인 — 아래 넷이 모두 판 번호를 보여 주면 돼요.
+```sh
+clang --version | head -1
+node -v            # v20 이상
+rustc -V           # rustc 1.95.0
+gh --version | head -1
+```
+
+업데이트 주소 (사내 주소는 맥에만 두고 저장소에는 넣지 않아요 — 리드에게 받아서)
+```sh
+mkdir -p ~/.hera && echo '<리드가 알려 준 주소>/downloads/hera' > ~/.hera/update-base.txt
+```
+
+## 2. 저장소 받기
+
+```sh
+gh auth login                                            # GitHub.com → HTTPS → 브라우저로 로그인
+gh repo clone Junyoungs7/hera-notch ~/src/hera -- -b notch
+cd ~/src/hera && git log --oneline -1                    # 맨 위 커밋이 보이면 됨
+```
+
+## 3. 시험 빌드 (도구 확인)
+
+```sh
+cd ~/src/hera
+npm ci
+npx tauri build --target aarch64-apple-darwin --bundles app \
+  --config '{"build":{"devUrl":null},"bundle":{"createUpdaterArtifacts":false}}'
+```
+
+- 처음에는 10~20분 걸려요(Rust 의존성 컴파일). 두 번째부터는 몇 분이에요.
+- 끝에 `Finished` 와 `Hera.app` 경로가 나오면 성공이에요.
+- 이 단계에서는 켜 보지 않아도 돼요. M1 전이라 노치가 안 나와요.
+
+## 4. 매번 빌드 (M1 부터)
+
+```sh
+cd ~/src/hera && git pull && bash scripts/build-mac.sh
+```
+`scripts/build-mac.sh` 는 M1 에서 Claude 가 넣어요. 스크립트가 하는 일을 손으로 하면 이 순서예요.
+
+```sh
+cd ~/src/hera && git pull
+npm ci
+V=$(node -p "require('./src-tauri/tauri.conf.json').version")
+export HERA_UPDATE_URL="$(cat ~/.hera/update-base.txt)/latest-mac.json"
+export APPLE_SIGNING_IDENTITY="-"     # ad-hoc. M6 전에 "Hera Self Sign" 으로 바꿔요 (5장)
+npx tauri build --target aarch64-apple-darwin --bundles app,dmg \
+  --config '{"build":{"devUrl":null},"bundle":{"createUpdaterArtifacts":false}}'
+B=src-tauri/target/aarch64-apple-darwin/release/bundle
+APP="$B/macos/Hera.app"
+EXE="$APP/Contents/MacOS/$(ls "$APP/Contents/MacOS/" | head -1)"
+
+# 확인 1 — 개발판이 아닌지
+js=$(basename "$(ls dist/assets/*.js | head -1)")
+grep -c "/assets/$js" "$EXE"          # 1 이상이어야 해요. 0 이면 넘기지 말기
+grep -c "localhost:5173" "$EXE"       # 0 이어야 해요
+# 확인 2 — 서명
+codesign --verify --deep --strict "$APP" && codesign -dv "$APP" 2>&1 | grep -E "Identifier|Signature"
+
+# 넘길 파일 셋
+mkdir -p out
+cp "$B"/dmg/Hera_*_aarch64.dmg "out/Hera_${V}_aarch64.dmg"
+COPYFILE_DISABLE=1 tar -czf "out/Hera_${V}_aarch64.app.tar.gz" -C "$B/macos" Hera.app
+(cd out && shasum -a 256 * > sha256.txt)
+```
+
+켜 보기: `open "$APP"`. 끌 때는 메뉴 막대 아이콘 › 끄기를 써요(강제 종료 말고).
+
+메모
+- 번들 ID 는 `dev.hera.dock` 고정이에요. 바뀌면 맥 권한을 처음부터 다시 물어요.
+- `APPLE_SIGNING_IDENTITY="-"` 로 Tauri 가 ad-hoc 서명을 하는지는 M1 에서 확인해요. 안 되면 `codesign --force --deep --sign - "$APP"` 한 뒤 `hdiutil create -volname Hera -srcfolder "$APP" -ov -format UDZO "out/Hera_${V}_aarch64.dmg"` 로 dmg 를 다시 만들어요.
+- 맥 아이콘(.icns)은 Tauri 가 png 로 만들어요.
+- 업데이트 서명 키는 맥에 두지 않아요. 그래서 업데이트 묶음은 끄고 tar 로 직접 만들어요. 서명은 리드가 윈도우에서 해요.
+- 맥에 Sophos 같은 보안 프로그램이 없으면 `cd src-tauri && cargo test` 를 돌려도 돼요.
+
+## 5. 서명 — ad-hoc 으로 시작, M6 전에 자체 서명
+
+| | ad-hoc (`-`) — 시작 | 자체 서명 인증서 |
+|---|---|---|
+| 돈 | 무료 | 무료 |
+| 다른 맥에 처음 설치 | 막힘 → "그래도 열기" | 같음 |
+| 업데이트 뒤 권한 | 빌드마다 신원이 바뀌어 손쉬운 사용 · 로컬 네트워크가 풀릴 수 있어요 | 인증서에 묶여 유지(M8 에서 비교) |
+
+M1~M5 는 ad-hoc 으로 충분해요(권한이 필요 없는 노치 · 알림 · 받기 · 클립보드). **M6 넘어가기 전에 자체 서명으로 바꿔요.**
+
+자체 서명 인증서 만들기 (한 번)
+1. 키체인 접근 › 메뉴 키체인 접근 › 인증서 지원 › 인증서 생성
+2. 이름 `Hera Self Sign`, 신원 유형 "자체 서명 루트", 인증서 유형 "코드 서명" → 생성
+3. 만든 인증서 열기 › 신뢰 › 코드 서명 "항상 신뢰"
+4. 확인: `security find-identity -p codesigning` 에 `Hera Self Sign` 이 보여요
+5. `.p12` 로 내보내 저장소 · 공유 폴더가 아닌 곳에 백업. 비밀번호는 맥 키체인에만
+6. 이후 빌드: `export APPLE_SIGNING_IDENTITY="Hera Self Sign"`
+
+공증 · Developer ID(연 $99)는 쓰지 않아요.
+
+받는 사람 안내 (사이트에 두 줄)
+- 처음 한 번 열기가 막히면 시스템 설정 › 개인정보 보호 및 보안 › "그래도 열기". 또는 `xattr -dr com.apple.quarantine /Applications/Hera.app`
+- ad-hoc 판 동안: 업데이트 뒤 넘어가기가 안 되면 시스템 설정 › 손쉬운 사용에서 헤라를 뺐다가 다시 켜 주세요
+
+## 6. 넘기기와 단계별 확인
+
+넘기기: `out/` 세 파일을 비공개 저장소 릴리스로 올려요.
+```sh
+gh release create mac-$V out/* --prerelease --title "mac $V"
+```
+리드가 받아서 sha256 대조 → 업데이트 서명(.sig) → `latest-mac.json` → 사이트에 올려요.
+
+| 단계 | 할 일 (Claude) | 맥에서 확인 |
+|---|---|---|
+| M1 | Info.plist · 메뉴 막대 · `build-mac.sh` · `mac-feed.sh` | 켜지고 독 · ⌘Tab 에 안 보임, 메뉴 막대 아이콘으로 끄기 |
+| M2 | 비활성 패널 · 수준 · 투명 · 클릭 통과 | 다른 앱에서 타이핑 중 노치를 열고 닫아도 포커스 그대로 · 전체 화면 위에서도 보임 |
+| M3 | 노치 재기 · 하드웨어 노치에 붙기 / 외장은 그린 노치 · 커서 읽기 | 노치에 0.25초 머물면 열림 · 자라 나올 때 이음매 · 노치 크기 기록 |
+| M4 | 알림 · "허락 1" 날개 · 전체 화면 판정 | 날개가 메뉴 막대 아이콘을 안 덮음 |
+| M5 | 링크 · 파일 받기 · 클립보드 | 윈도우에서 보낸 파일이 맥에서 받기로 뜸 · 복사가 양쪽으로 |
+| M6 | 자체 서명 → 넘어가기 받는 쪽 | 처음만 손쉬운 사용을 물음 · 윈도우 마우스 · 키보드로 맥을 움직임 |
+| M7 | ⌘⌃H · 로그인 시 켜기 · 모니터 고르기 | 단축키 안 겹침 · 재부팅 뒤 켜짐 |
+| M8 | 업데이트 + 권한 유지 | 업데이트 뒤에도 넘어가기 그대로 |
+
+폰 연결은 지금 윈도우 전용이라 맥판에서는 뒤로 미뤄요. M5 까지만으로도 맥 첫 판을 낼 수 있어요.
+
+## 7. 막혔을 때 리드에게 보낼 것
+
+아래 다섯 가지를 그대로 붙여 보내 주세요. 화면 캡처보다 글이 빨라요.
+
+1. 몇 장 몇 번째 줄에서 막혔는지
+2. 명령과 그 출력의 마지막 40줄 — 빌드라면 `npx tauri build ... 2>&1 | tee ~/hera-build.log` 로 다시 돌리고 `tail -40 ~/hera-build.log`
+3. 판 번호: `sw_vers -productVersion; uname -m; rustc -V; node -v; git -C ~/src/hera log --oneline -1`
+4. 켠 뒤 문제라면 앱 기록: `ls ~/Library/Application\ Support/dev.hera.dock/*.log` 와 그 파일들의 끝 20줄(`tail -20`)
+5. 권한 문제라면 시스템 설정 › 개인정보 보호 및 보안에서 헤라가 어느 목록에 켜져 있는지
+
+자주 막히는 곳
+- `xcrun: error: invalid active developer path` → `xcode-select --install` 을 다시
+- `npm ci` 가 lock 파일 오류 → `git status` 로 바뀐 파일이 없는지 보고, 있으면 `git checkout -- package-lock.json`
+- `rustc` 판이 다름 → `rustup default 1.95.0`
+- 처음 열 때 "확인할 수 없는 개발자" → 5장의 "그래도 열기"

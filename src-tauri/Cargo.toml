@@ -1,0 +1,79 @@
+[package]
+name = "hera"
+version = "1.0.0"
+edition = "2021"
+
+[lib]
+name = "hera_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]
+
+[dev-dependencies]
+png = "0.18.1" # ripple.rs 미리보기 시험(무시됨)만
+
+[features]
+# 플러그인 엔진은 반드시 이 기능으로 빌드한다(scripts/build-plugin-engine.ps1). 빠지면 tauri 가 개발판이 되어 창들이 devUrl(localhost:5173)을 열고
+# 프런트가 exe 에 안 들어간다 — 0.2.2~0.2.4(cargo build --release 만)가 그래서 끌기 시험 창에 Edge '연결할 수 없음'이 떴다(2026-12-02).
+custom-protocol = ["tauri/custom-protocol"]
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = ["tray-icon"] }
+tauri-plugin-single-instance = "2"
+tauri-plugin-autostart = "2"
+tauri-plugin-store = "2.5.1"
+serde_json = "1.0.154"
+base64 = "0.22"
+serde = { version = "1.0.229", features = ["derive"] }
+x25519-dalek = { version = "2", features = ["static_secrets"] }
+chacha20poly1305 = "0.10"
+hkdf = "0.12"
+sha2 = "0.10"
+getrandom = "0.3"
+tauri-plugin-updater = "2"
+tokio = { version = "1.54.1", features = ["time"] }
+# 폰 연결(mobile.rs): WS 프레임만(핸드셰이크는 직접 — sha1) · QR
+tungstenite = { version = "0.29", default-features = false }
+sha1 = "0.10"
+qrcode = { version = "0.15", default-features = false }
+
+# Windows 전용 (맥 등은 src/stub.rs 로 컴파일만 — docs/mac-port.md)
+[target.'cfg(windows)'.dependencies]
+webview2-com = "0.39"
+windows-core = "0.62"
+windows = { version = "0.62", features = [
+  "Win32_Foundation",
+  "Win32_UI_WindowsAndMessaging",
+  "Win32_UI_Input_KeyboardAndMouse",
+  "Win32_UI_Shell",
+  "Win32_System_Threading",
+  "Win32_System_Registry",
+  "Win32_Security",
+  "Win32_System_Com",
+  "Win32_Graphics_Gdi",
+  "Win32_Graphics_Dwm",
+  "Win32_Storage_FileSystem",
+  "Win32_System_Ole",
+  "Win32_System_LibraryLoader",
+  "Win32_System_SystemInformation",
+  "Win32_System_Time",
+  "Win32_UI_Accessibility",
+  "Win32_System_JobObjects",
+  "Win32_UI_HiDpi",
+  "Win32_System_DataExchange",
+  "Win32_System_Memory",
+  "Win32_System_SystemServices",
+  "Win32_System_StationsAndDesktops",
+  "Win32_NetworkManagement_IpHelper",
+] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+panic = "abort"
+# 0.2.7: 줄 정보 pdb 를 남긴다(exe 코드는 같음) — 0.2.5·0.2.6 이 준영님 PC에서 죽었는데(힙 손상·Arc 깨짐) 기호가 없어 어디서인지 못 읽었다.
+# CrashDumps\hera.exe.*.dmp 를 release/plugin/hera-<판>.pdb 로 읽는다.
+debug = "line-tables-only"
+strip = "none"

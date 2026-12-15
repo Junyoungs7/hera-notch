@@ -1,0 +1,15 @@
+node_modules/
+dist/
+src-tauri/target/
+src-tauri/gen/
+**/.omc/state/
+.omc/sessions/
+src/.omc/
+
+
+# 내 펫 팩 (사용자 이미지 — %APPDATA%\Hera\pets 에만, 저장소에 넣지 않는다)
+*.herapet.zip
+pets/
+
+# 에이전트 작업물 — 저장소에 넣지 않음
+.omc/
