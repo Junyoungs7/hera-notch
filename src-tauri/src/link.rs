@@ -74,7 +74,7 @@ fn set(app: &AppHandle, f: impl FnOnce(&mut Status)) {
         f(&mut st);
         st.clone()
     };
-    crate::tray::set_connected(app, s.state == "connected", &s.peer);
+    crate::tray::set_connected(app, s.state == "connected");
     let _ = app.emit("link-status", s);
 }
 
@@ -134,6 +134,7 @@ fn refresh(app: &AppHandle) {
         crate::input::inject(&json!({ "t": "leave" }));
     }
     let conns = ready();
+    live_notice(app, on, &conns);
     set(app, |s| {
         if !on {
             *s = Status { state: "off".into(), ..Default::default() };
@@ -158,6 +159,23 @@ fn refresh(app: &AppHandle) {
         }
     });
     update_edges(app);
+}
+
+/// 이어짐 · 끊김을 기기마다 노치에 알린다 (한 대가 남아 있어도 · 앞 소식이 남아 있으면 바꿔 끼움)
+fn live_notice(app: &AppHandle, on: bool, conns: &[Arc<Conn>]) {
+    static LIVE: Mutex<Vec<(String, String)>> = Mutex::new(Vec::new());
+    let now: Vec<(String, String)> = conns.iter().map(|x| (x.peer_pk.clone(), who(app, &x.peer_pk).0)).collect();
+    let was = std::mem::replace(&mut *LIVE.lock().unwrap(), now.clone());
+    for (pk, name) in now.iter().filter(|n| !was.iter().any(|w| w.0 == n.0)) {
+        crate::watch::notch_alert_drop("drop", pk);
+        crate::tray::toast_with(app, "conn", &format!("{name} 연결됨"), "", pk);
+    }
+    for (pk, name) in was.iter().filter(|w| !now.iter().any(|n| n.0 == w.0)) {
+        crate::watch::notch_alert_drop("conn", pk);
+        // 직접 끈 것이 아니면 이유와 다음을 알려 준다
+        let sub = if on && !held(app).contains(pk) { "절전이거나 네트워크가 끊겼어요 · 켜지면 다시 이어져요" } else { "" };
+        crate::tray::toast_with(app, "drop", &format!("{name} 연결 끊김"), sub, pk);
+    }
 }
 
 /* ── 모니터별 배치 (link_layout) ── */
@@ -1106,8 +1124,17 @@ pub fn files_start(app: &AppHandle) {
                             for old in all.iter().filter(|o| o.peer_pk == c.peer_pk && !Arc::ptr_eq(o, &c)) {
                                 old.close();
                             }
+                            let again = all.iter().any(|o| o.peer_pk == c.peer_pk);
                             all.retain(|o| o.peer_pk != c.peer_pk);
+                            let pk = c.peer_pk.clone();
                             all.push(c);
+                            drop(all);
+                            // 끊긴 줄 모르는 사이 다시 붙음: 커서가 아직 그 기기에 있는 걸로 남아 있다 → 이 PC 로 데려온다
+                            #[cfg(windows)]
+                            if again {
+                                crate::input::home(&pk);
+                            }
+                            let _ = (again, pk);
                         }
                         Some(c) => {
                             if let Some(old) = PAIRING.lock().unwrap().replace(c) {

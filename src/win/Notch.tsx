@@ -406,7 +406,7 @@ export function NotchWin() {
   )
   // 알림 한 줄: 앞 동그라미(상태 색) · 글 · 단추. 허락 · 짝 확인은 거절 / 허락, 받기는 열기 / 폴더
   const ICON: Record<string, [string, string]> = {
-    recv: ['file', 'ok'], copy: ['clipboard', 'ok'], conn: ['link', 'ok'], sent: ['check', 'ok'], fail: ['triangle-alert', 'fail'],
+    recv: ['file', 'ok'], copy: ['clipboard', 'ok'], conn: ['link', 'ok'], drop: ['triangle-alert', 'fail'], sent: ['check', 'ok'], fail: ['triangle-alert', 'fail'],
     ask: ['shield', 'ask'], pair: ['link', 'ask'], talk: ['check', 'ok'],
   }
   const card = (a: Al) => {

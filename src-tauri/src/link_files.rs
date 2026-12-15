@@ -208,6 +208,8 @@ impl Rx {
 /// 살아 있는 연결 1개
 pub struct Conn {
     tx: Mutex<Tx>,
+    /// 닫기용 손잡이 — 보내는 실이 tx 를 쥔 채 막혀 있어도(상대 절전) 닫을 수 있게
+    sock: TcpStream,
     pub peer_name: String,
     /// 상대 공개키 hex (여러 기기: 어느 연결인지)
     pub peer_pk: String,
@@ -230,7 +232,8 @@ impl Conn {
         if !self.is_ready() {
             return Err(std::io::Error::new(std::io::ErrorKind::NotConnected, "not ready"));
         }
-        self.json(v)
+        // 실패 = 프레임이 중간에 끊겼을 수 있다(그 뒤는 못 풂) · 상대가 안 읽음 → 바로 닫는다
+        self.json(v).inspect_err(|_| self.close())
     }
 
     pub fn is_ready(&self) -> bool {
@@ -249,9 +252,12 @@ impl Conn {
         if self.closed.swap(true, Ordering::Relaxed) {
             return;
         }
-        // 핸드셰이크가 끝난 연결이면 bye (실패해도 상관없음)
-        let _ = self.json(json!({ "t": "bye" }));
-        let _ = self.tx.lock().unwrap().stream.shutdown(std::net::Shutdown::Both);
+        // bye 는 되면 보낸다. 절전한 상대면 보내기가 막혀 있다 → 기다리지 않는다(부른 쪽이 CONNS 를 쥐고 있어 14초씩 다 멈췄다, 1.0.0)
+        let _ = self.sock.set_write_timeout(Some(Duration::from_millis(200)));
+        if let Ok(mut tx) = self.tx.try_lock() {
+            let _ = tx.send(T_JSON, br#"{"t":"bye"}"#);
+        }
+        let _ = self.sock.shutdown(std::net::Shutdown::Both);
     }
 
     /// 파일 보내기 (블로킹: 해시 → offer → chunk… → done → ack 대기). 진행은 sink 로.
@@ -372,6 +378,7 @@ pub fn run(stream: TcpStream, server: bool, cfg: &Config, sink: Sink, on_conn: &
     let (ctx, crx) = channel();
     let conn = Arc::new(Conn {
         tx: Mutex::new(tx),
+        sock: stream.try_clone()?,
         peer_name: peer_name.clone(),
         peer_pk: hex(&ppk),
         input: peer_input,
@@ -411,6 +418,7 @@ pub fn run(stream: TcpStream, server: bool, cfg: &Config, sink: Sink, on_conn: &
             while !c.closed.load(Ordering::Relaxed) && c.json(json!({ "t": "ping" })).is_ok() {
                 std::thread::sleep(PING);
             }
+            c.close(); // ping 을 못 보냄 = 끊김
         });
     }
     on_conn(Some(conn.clone()));
@@ -565,6 +573,54 @@ mod tests {
         broadcast(b"{}", 9);
     }
     use super::*;
+
+    /// 상대가 절전에 들어감(소켓은 그대로 · 아무것도 안 읽음) + 마우스를 계속 보내는 중 → 닫기가 바로 끝나고, 막힌 보내기도 풀리고, closed 소식이 온다
+    #[test]
+    fn closing_a_sleeping_peer_does_not_block() {
+        let (sk, pk) = (random32(), random32());
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let addr = listener.local_addr().unwrap();
+        let conn: Arc<Mutex<Option<Arc<Conn>>>> = Arc::default();
+        let gone = Arc::new(AtomicBool::new(false));
+        let (c1, g1) = (conn.clone(), gone.clone());
+        std::thread::spawn(move || {
+            let cfg = Config { name: "WIN".into(), secret: sk, known_peer: None, known: vec![public_of(&pk)], engine_fp: String::new(), downloads: std::env::temp_dir(), accept_any: false };
+            let sink: Sink = Arc::new(move |e| if matches!(&e, Event::Peer { state, .. } if state == "closed") { g1.store(true, Ordering::Relaxed) });
+            let _ = run(listener.accept().unwrap().0, true, &cfg, sink, &move |c| if let Some(c) = c { *c1.lock().unwrap() = Some(c) });
+        });
+        // 절전 상대: 인사까지만 하고 멈춘다
+        let mut p = TcpStream::connect(addr).unwrap();
+        let eph = random32();
+        write_frame(&mut p, json!({ "t": "hello", "v": VERSION, "name": "SUB", "pk": hex(&public_of(&pk)), "eph": hex(&public_of(&eph)), "input": 1 }).to_string().as_bytes()).unwrap();
+        let h: Value = serde_json::from_slice(&read_frame(&mut p).unwrap()).unwrap();
+        let k = derive(false, &pk, &eph, &unhex32(h["pk"].as_str().unwrap()).unwrap(), &unhex32(h["eph"].as_str().unwrap()).unwrap());
+        let mut tx = Tx { stream: p.try_clone().unwrap(), aead: ChaCha20Poly1305::new(Key::from_slice(&k.send)), n: 0 };
+        tx.send(T_JSON, br#"{"t":"state","paired":true}"#).unwrap();
+        let until = |f: &dyn Fn() -> bool, ms: u64| {
+            let t = Instant::now();
+            while !f() && t.elapsed() < Duration::from_millis(ms) {
+                std::thread::sleep(Duration::from_millis(10));
+            }
+            f()
+        };
+        assert!(until(&|| conn.lock().unwrap().is_some(), 3000));
+        let c = conn.lock().unwrap().clone().unwrap();
+        let (c2, freed) = (c.clone(), Arc::new(AtomicBool::new(false)));
+        let f2 = freed.clone();
+        std::thread::spawn(move || {
+            let pad = "x".repeat(60_000);
+            while c2.send(json!({ "t": "m", "x": 1, "y": 1, "pad": pad })).is_ok() {}
+            f2.store(true, Ordering::Relaxed);
+        });
+        std::thread::sleep(Duration::from_millis(1500)); // 보내기 버퍼가 차서 보내는 실이 막힘
+        assert!(!freed.load(Ordering::Relaxed), "보내기가 막혀 있어야 시험이 된다");
+        let t = Instant::now();
+        c.close();
+        let took = t.elapsed();
+        assert!(took < Duration::from_millis(600), "닫기 {took:?}");
+        assert!(until(&|| freed.load(Ordering::Relaxed) && gone.load(Ordering::Relaxed), 1500), "막힌 보내기 · 읽기가 풀려야 함");
+        drop(p);
+    }
 
     #[test]
     fn frames_and_keys() {

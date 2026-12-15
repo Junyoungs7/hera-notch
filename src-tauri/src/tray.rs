@@ -27,20 +27,23 @@ pub fn dot_rgba(rgba: &[u8], w: u32, h: u32) -> Vec<u8> {
     px
 }
 
-/// 엔진 상태가 바뀔 때 (link.rs) — 연결됨이 바뀐 때만 아이콘을 바꾸고 노치에 알린다(3초)
-pub fn set_connected(app: &AppHandle, on: bool, peer: &str) {
+/// 엔진 상태가 바뀔 때 (link.rs) — 연결됨이 바뀐 때만 아이콘을 바꾼다 (알림은 link::refresh 가 기기마다).
+/// 트레이 set_* 는 화면 스레드를 기다린다 → 기다리지 않게 통째로 넘긴다. 부른 쪽이 refresh 잠금을 쥐고 있어,
+/// 화면 스레드가 그 잠금을 기다리면 서로 멈췄다(1.0.0 — 서브 PC 절전 뒤 헤라가 얼어붙음)
+pub fn set_connected(app: &AppHandle, on: bool) {
     if CONNECTED.swap(on, Ordering::Relaxed) == on {
         return;
     }
-    let who = if peer.is_empty() { "상대 기기" } else { peer };
-    toast(app, "conn", &format!("{who} {}", if on { "연결됨" } else { "연결 끊김" }), "");
-    let (Some(t), Some(base)) = (app.tray_by_id("main"), app.default_window_icon()) else { return };
-    let icon = if on { Image::new_owned(dot_rgba(base.rgba(), base.width(), base.height()), base.width(), base.height()) } else { base.clone().to_owned() };
-    let _ = t.set_icon(Some(icon));
-    let _ = t.set_tooltip(Some(if on { "Hera · 맥 연결됨" } else { "Hera" }));
+    let a = app.clone();
+    let _ = app.run_on_main_thread(move || {
+        let (Some(t), Some(base)) = (a.tray_by_id("main"), a.default_window_icon()) else { return };
+        let icon = if on { Image::new_owned(dot_rgba(base.rgba(), base.width(), base.height()), base.width(), base.height()) } else { base.clone().to_owned() };
+        let _ = t.set_icon(Some(icon));
+        let _ = t.set_tooltip(Some(if on { "Hera · 기기 연결됨" } else { "Hera" }));
+    });
 }
 
-/// 알림 1장 (kind = recv | sent | fail | link | pair | copy | conn | talk) → 노치 알림 (W3). 전체 화면 중엔 노치가 쌓아 뒀다가 끝나면 보인다.
+/// 알림 1장 (kind = recv | sent | fail | link | pair | copy | conn | drop | talk) → 노치 알림 (W3). 전체 화면 중엔 노치가 쌓아 뒀다가 끝나면 보인다.
 pub fn toast(app: &AppHandle, kind: &str, title: &str, sub: &str) {
     toast_with(app, kind, title, sub, "");
 }

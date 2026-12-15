@@ -305,36 +305,37 @@ async fn fx(app: AppHandle, kind: String) -> Result<(), String> {
 }
 
 /* ── Hera Link (link.rs 연결 · input.rs 입력 엔진 · link_files.rs 암호 채널) ── */
-#[tauri::command]
+// 연결 명령은 (async) = 화면 스레드 밖에서 — 연결 잠금을 기다리는 동안 화면이 얼지 않게
+#[tauri::command(async)]
 fn link_status() -> (link::Status, Option<String>) {
     (link::status(), link::files_connected())
 }
 
 /// 설정을 바꾼 뒤: 상태 · 가장자리 · 입력 배치를 다시 (켜졌으면 연결 채널도 시작)
-#[tauri::command]
+#[tauri::command(async)]
 fn link_apply() {
     link::apply();
 }
 
 /// 배치 캔버스: 모든 모니터(PC·맥) + 변환된 엔진 링크 구간 + 표현 못 하는 배치 설명
-#[tauri::command]
+#[tauri::command(async)]
 fn link_plan(app: AppHandle) -> (Vec<link_layout::Mon>, link_layout::Plan) {
     link::plan(&app)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn link_pair(ok: bool) {
     link::pair_confirm(ok);
 }
 
 /// 기기 빼기 (id 없으면 모두)
-#[tauri::command]
+#[tauri::command(async)]
 fn link_unpair(app: AppHandle, id: Option<String>) {
     link::unpair(&app, id);
 }
 
 /// 이어질 기기 목록 + 지금 이어졌나 (설정 · 노치)
-#[tauri::command]
+#[tauri::command(async)]
 fn link_devices(app: AppHandle) -> Vec<serde_json::Value> {
     let on = link::connected(&app);
     let c = link::read_cfg(&app).1;
@@ -429,7 +430,7 @@ fn notch_alerts() -> serde_json::Value {
 }
 
 /// 노치 알림에 답 · 닫기: 허락 → mobile-ask 이벤트(ARA 가 받음), 짝 확인 → 그 숫자 확인, 나머지는 그냥 뺌
-#[tauri::command]
+#[tauri::command(async)]
 fn notch_answer(app: AppHandle, seq: u64, allow: bool) -> Result<(), String> {
     let Some((kind, key)) = watch::notch_alert_take(seq) else { return Ok(()) };
     match kind.as_str() {
@@ -451,7 +452,7 @@ fn notch_answer(app: AppHandle, seq: u64, allow: bool) -> Result<(), String> {
 }
 
 /// 노치 기기 키: 이어질 PC(link_devices) + 폰(폰 연결이 켜져 있으면). on = 지금 이어짐
-#[tauri::command]
+#[tauri::command(async)]
 fn notch_devices(app: AppHandle) -> Vec<serde_json::Value> {
     #[allow(unused_mut)]
     let mut v: Vec<serde_json::Value> = link_devices(app.clone())
@@ -471,7 +472,7 @@ fn notch_devices(app: AppHandle) -> Vec<serde_json::Value> {
 }
 
 /// 노치 기기 키 누름: 이어져 있으면 연결 해제, 아니면 [연결] (제어 통로 disconnect · link_connect 와 같음)
-#[tauri::command]
+#[tauri::command(async)]
 fn notch_dev(app: AppHandle, id: String, on: bool) -> Result<(), String> {
     if on {
         link::connect_to(&app, Some(&id), None)

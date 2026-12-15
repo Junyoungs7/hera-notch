@@ -260,6 +260,17 @@ mod win {
         post(WM_HOOKS, need as usize, 0); // 처리기가 같은 상태면 아무것도 안 한다
     }
 
+    /// 커서가 그 기기에 있으면 이 PC 로 (그 기기가 새 연결로 다시 붙음)
+    pub fn home(dev: &str) {
+        let park = {
+            let mut g = ST.lock().unwrap_or_else(|e| e.into_inner());
+            let Some(s) = g.as_mut().filter(|s| s.r.at.as_ref().is_some_and(|a| a.0 == dev)) else { return };
+            s.r.at = None;
+            s.park
+        };
+        come_back(dev, park.0 as f64, park.1 as f64);
+    }
+
     /// 이 PC 로 돌아옴 처리 (커서 숨김 풀기 · 그 자리로 커서)
     fn come_back(dev: &str, x: f64, y: f64) {
         REMOTE.store(false, Ordering::Relaxed);
@@ -439,6 +450,10 @@ mod win {
                         let _ = UnhookWindowsHookEx(HHOOK(hk as _));
                     }
                     HOOKED.store(false, Ordering::Relaxed);
+                    // 누른 채 끊기면 뗌을 못 본다 → 눌림으로 남으면 다시 이어져도 '끌기 중'이라 안 넘어간다
+                    if let Some(s) = ST.lock().unwrap_or_else(|e| e.into_inner()).as_mut() {
+                        s.buttons = 0;
+                    }
                 }
                 LRESULT(0)
             }

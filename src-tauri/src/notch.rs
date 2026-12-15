@@ -191,7 +191,7 @@ impl Notch {
 #[derive(Clone, Debug, Default, PartialEq)]
 pub struct Alert {
     pub seq: u64,
-    /// recv · copy · conn · sent · fail · ask · pair
+    /// recv · copy · conn · drop · sent · fail · ask · pair
     pub kind: String,
     pub title: String,
     pub sub: String,
@@ -209,7 +209,11 @@ impl Alert {
         matches!(self.kind.as_str(), "ask" | "pair")
     }
     pub fn ms(&self) -> u64 {
-        if self.kind == "recv" { 8000 } else { 3000 }
+        match self.kind.as_str() {
+            "recv" | "drop" => 8000, // 끊김은 놓치면 왜 안 넘어가는지 모른다
+            "conn" => 5000,
+            _ => 3000,
+        }
     }
 }
 
