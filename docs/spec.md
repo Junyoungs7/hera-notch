@@ -46,7 +46,7 @@
 | 키 | 값 |
 |---|---|
 | `link.enabled` | bool |
-| `link.cfg` | `{ me, peer, side: left\|right\|top\|bottom, port, tls, doubleTap, filePort, keymap: habit\|position\|shortcuts\|custom, keyRows: [[win, mac]…], ime: hera\|capslock\|ctrl-space\|cmd-space\|off }` |
+| `link.cfg` | `{ me, side: left\|right\|top\|bottom, port, tls, doubleTap, filePort, keymap: habit\|position\|shortcuts\|custom, keyRows: [[win, mac]…], ime: hera\|capslock\|ctrl-space\|cmd-space\|off }` |
 | `link.share` | `{ clip: bool }` |
 | `link.key` · `link.peerPk` · `link.peerName` | 파일 채널 X25519 비밀키(hex) · 페어링한 맥 공개키 · 이름 |
 | `link.layout` · `link.macMonitors` | 배치 캔버스 `{ at: { id: [x, y] } }` · 맥이 알려 준 모니터 `[{ id, rect }]` |
@@ -96,7 +96,7 @@
 ## 여러 기기 연결 (a33)
 
 - **역할** (`link.cfg.role`): `main` = 이 PC 마우스·키보드로 다른 기기를 움직임(저수준 훅으로 잡아서 보냄) · `sub` = 다른 PC(중심)가 이 PC 를 움직임(받아서 SendInput으로 넣음). 설정 › 연결 › 기기에서 고른다.
-- **기기 목록** `link.devices` = `[{id: 파일 채널 공개키, name: 엔진 화면 이름, os: mac|win, mons}]` — 예전 한 대(맥, `link.peerPk` · `link.macMonitors`)에서 저절로 옮겨진다. 맥 이름은 `link.cfg.peer`, 윈도우 기기는 그 PC 가 알려 준 이름.
+- **기기 목록** `link.devices` = `[{id: 파일 채널 공개키, name: 엔진 화면 이름, os: mac|win, mons}]` — 예전 한 대(맥, `link.peerPk` · `link.macMonitors`)에서 저절로 옮겨진다. 맥 이름도 그 기기가 알려 준 이름(1.0.2 — 예전 `link.cfg.peer` 는 쓰지 않음), 윈도우 기기는 그 PC 가 알려 준 이름.
 - **짝 맞추기**: 받는 쪽은 중심 PC 를 비콘(UDP 24811)으로 찾거나 `link.cfg.server`(IP) 로 파일 채널(24810)에 접속 → 숫자 확인 → 중심 PC 는 기기를 더하고, 받는 쪽은 `link.serverPk/Name/Addr` 를 기억합니다(그 연결에서 온 입력만 받습니다).
 - **배치**: 화면 배치 캔버스에 모든 기기 모니터 (윈도우 기기 id = `<이름>:<모니터>`). 입력 엔진 구간(link_layout Seg)이 기기마다 있습니다. 이 PC 같은 가장자리에서 기기끼리 구간이 겹치면 하나만.
 - **파일 채널**: 기기마다 연결 하나(같은 기기가 다시 붙으면 예전 것만 닫음). 보낼 곳 id = `dev:<pk>` (`link_send(path, edge, pos, dev)`). 가장자리 포탈은 그 구간의 기기로.

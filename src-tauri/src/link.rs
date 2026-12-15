@@ -14,7 +14,6 @@ use tauri_plugin_store::StoreExt;
 #[serde(default, rename_all = "camelCase")]
 pub struct Cfg {
     pub me: String,
-    pub peer: String,
     pub side: String, // left / right / top / bottom — 첫 기기의 기본 위치 (설정 캔버스에서 옮긴다)
     pub file_port: u16,
     /// 맥 키 매핑 (맥 Hera 가 처리 — keymap 메시지로 보낸다): habit(윈도우 습관) / position / shortcuts / custom
@@ -32,11 +31,23 @@ pub struct Cfg {
     pub cross: String,
 }
 
+/// 이 컴퓨터 이름 = 상대 화면에 보이는 이름. 맥은 시스템 설정 › 일반 › 공유의 컴퓨터 이름
+fn pc_name() -> String {
+    static N: OnceLock<String> = OnceLock::new(); // 설정을 읽을 때마다 불린다
+    N.get_or_init(|| {
+        #[cfg(target_os = "macos")]
+        let n = std::process::Command::new("/usr/sbin/scutil").args(["--get", "ComputerName"]).output().ok().map(|o| String::from_utf8_lossy(&o.stdout).trim().to_string());
+        #[cfg(not(target_os = "macos"))]
+        let n = std::env::var("COMPUTERNAME").ok();
+        n.filter(|n| !n.is_empty()).unwrap_or_else(|| if cfg!(target_os = "macos") { "Mac" } else { "Windows" }.into())
+    })
+    .clone()
+}
+
 impl Default for Cfg {
     fn default() -> Self {
         Cfg {
-            me: std::env::var("COMPUTERNAME").unwrap_or_else(|_| "Windows".into()),
-            peer: "MacBook".into(),
+            me: pc_name(),
             side: "right".into(),
             file_port: 24810,
             keymap: "habit".into(),
@@ -82,13 +93,9 @@ pub fn read_cfg(app: &AppHandle) -> (bool, Cfg) {
     let Ok(s) = app.store("hera.json") else { return (false, Cfg::default()) };
     let on = s.get("link.enabled").and_then(|v| v.as_bool()).unwrap_or(false);
     let mut c: Cfg = s.get("link.cfg").and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-    // 빈 이름 = 이 PC 이름 / 기본 맥 이름 (패널은 빈칸에 자리 표시만)
-    let d = Cfg::default();
+    // 빈 이름 = 이 PC 이름
     if c.me.trim().is_empty() {
-        c.me = d.me;
-    }
-    if c.peer.trim().is_empty() {
-        c.peer = d.peer;
+        c.me = Cfg::default().me;
     }
     (on, c)
 }
@@ -214,7 +221,8 @@ pub fn devices(app: &AppHandle) -> Vec<Dev> {
     // 0.2.4: 짝 맞춘 맥이 없으면 빈 목록 — 전엔 "mac" 자리 표시를 만들어 짝 맺은 적 없는 PC에도 맥북 줄이 떴다(빼도 다시 생김)
     let Some(id) = s.get("link.peerPk").and_then(|v| v.as_str().map(String::from)) else { return vec![] };
     let mons = s.get("link.macMonitors").and_then(|v| serde_json::from_value(v).ok()).unwrap_or_default();
-    vec![Dev { id, name: read_cfg(app).1.peer, os: "mac".into(), mons }]
+    let name = s.get("link.peerName").and_then(|v| v.as_str().map(String::from)).unwrap_or_else(|| "Mac".into());
+    vec![Dev { id, name, os: "mac".into(), mons }]
 }
 
 pub fn save_devices(app: &AppHandle, devs: &[Dev]) {
@@ -280,15 +288,6 @@ pub fn plan(app: &AppHandle) -> (Vec<Mon>, ll::Plan) {
     (mons, p)
 }
 
-/// 기기 이름: 맥 = 설정의 맥 이름, 윈도우 기기 = 그 PC 가 알려 준 이름
-pub fn engine_name(c: &Cfg, d: &Dev) -> String {
-    if d.os == "mac" {
-        c.peer.clone()
-    } else {
-        d.name.clone()
-    }
-}
-
 /// 짝을 맞춘 윈도우 PC 는 '사람'으로도 등록 (같은 키 — 톡 · 빠른 톡 · 친한 친구 · 사람에게 보내기가 바로 된다)
 fn register_person(app: &AppHandle, pk: &str, name: &str) {
     if let Ok(s) = app.store("hera.json") {
@@ -342,6 +341,28 @@ pub fn send_to(pk: &str, v: Value) {
             let _ = c.send(v);
         });
     }
+}
+
+/// 이어질 때마다 그 기기가 지금 쓰는 이름으로 맞춘다 (윈도우 기기는 화면 배치 키에도 이름이 들어 있어 같이 옮김)
+fn keep_name(app: &AppHandle, pk: &str) {
+    let Some(name) = ready().into_iter().find(|c| c.peer_pk == pk).map(|c| c.peer_name.clone()).filter(|n| !n.trim().is_empty() && n != "?") else { return };
+    let mut devs = devices(app);
+    let Some(d) = devs.iter_mut().find(|d| d.id == pk && d.name != name) else { return };
+    let old = std::mem::replace(&mut d.name, name.clone());
+    if d.os != "mac" {
+        if let Ok(s) = app.store("hera.json") {
+            if let Some(mut l) = s.get("link.layout") {
+                if let Some(at) = l["at"].as_object_mut() {
+                    for k in at.keys().filter(|k| k.starts_with(&format!("{old}:"))).cloned().collect::<Vec<_>>() {
+                        let v = at.remove(&k).unwrap_or_default();
+                        at.insert(format!("{name}{}", &k[old.len()..]), v);
+                    }
+                }
+                s.set("link.layout", l);
+            }
+        }
+    }
+    save_devices(app, &devs);
 }
 
 /// 접속 직후: 내 모니터 · 키 매핑 (그 기기에게)
@@ -793,7 +814,7 @@ pub fn ready() -> Vec<Arc<Conn>> {
 pub fn who(app: &AppHandle, pk: &str) -> (String, bool) {
     let c = read_cfg(app).1;
     if let Some(d) = devices(app).into_iter().find(|d| d.id == pk) {
-        return (engine_name(&c, &d), d.os == "mac");
+        return (d.name, d.os == "mac");
     }
     let s = app.store("hera.json").ok();
     if c.role == "sub" && s.as_ref().and_then(|s| s.get("link.serverPk")).and_then(|v| v.as_str().map(|x| x == pk)) == Some(true) {
@@ -811,7 +832,7 @@ pub fn connected(app: &AppHandle) -> Vec<(String, String, String)> {
         .iter()
         .map(|c| {
             let d = devs.iter().find(|d| d.id == c.peer_pk);
-            (c.peer_pk.clone(), d.map_or(c.peer_name.clone(), |d| if d.os == "mac" { c.peer_name.clone() } else { d.name.clone() }), d.map_or("mac".into(), |d| d.os.clone()))
+            (c.peer_pk.clone(), d.map_or(c.peer_name.clone(), |d| d.name.clone()), d.map_or("mac".into(), |d| d.os.clone()))
         })
         .collect()
 }
@@ -969,6 +990,7 @@ fn sink(app: &AppHandle) -> lf::Sink {
                 let k = pk.clone();
                 std::thread::spawn(move || {
                     std::thread::sleep(Duration::from_millis(50)); // CONNS 등록 뒤
+                    keep_name(&a, &k);
                     hello_after_ready(&a, &k);
                     refresh(&a);
                     let _ = a.emit("link-devices", ());
@@ -1164,6 +1186,7 @@ fn files_client(app: &AppHandle) {
         let mut wait = 2u64;
         loop {
             let (on, c) = read_cfg(&app);
+            let mut soon = false;
             if on && c.role == "sub" {
                 // 접속할 메인(0.2.2): 사람이 고름·메인의 초대 > 적은 주소 > 주변에 들리는 아는 메인 > 지난 주소(아는 메인일 때).
                 // 처음 보는 메인에는 저절로 붙지 않는다 — 사무실에선 남의 PC 일 수 있다. 누군가 [연결]을 눌러야 한다.
@@ -1195,7 +1218,9 @@ fn files_client(app: &AppHandle) {
                             s.set("link.serverAddr", a.ip().to_string());
                         }
                     }
+                    let met = std::cell::Cell::new(false);
                     let on_conn = |cn: Option<Arc<Conn>>| {
+                        met.set(true);
                         let mut all = CONNS.lock().unwrap();
                         match cn {
                             Some(cn) if cn.is_ready() => {
@@ -1220,10 +1245,13 @@ fn files_client(app: &AppHandle) {
                         link_err(&app, connect_err(&a, &e));
                     }
                     WAIT_MAIN.store(false, std::sync::atomic::Ordering::Relaxed);
-                    if started.elapsed() > Duration::from_secs(60) {
-                        wait = 2;
-                    }
+                    // 짝 맺은 메인이 꺼짐 · 절전이면 3초마다 다시 건다(켜지면 바로 이어지게).
+                    // 만나자마자 끊기면(메인이 연결 해제 · 짝 거절) 예전처럼 점점 천천히
+                    soon = known.is_some() && (!met.get() || started.elapsed() > Duration::from_secs(10));
                 }
+            }
+            if soon {
+                wait = 3;
             }
             // 기다리는 동안 [연결]·초대가 오면 바로 간다
             for _ in 0..wait {

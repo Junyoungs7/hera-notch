@@ -338,17 +338,16 @@ fn link_unpair(app: AppHandle, id: Option<String>) {
 #[tauri::command(async)]
 fn link_devices(app: AppHandle) -> Vec<serde_json::Value> {
     let on = link::connected(&app);
-    let c = link::read_cfg(&app).1;
+    let role = link::read_cfg(&app).1.role;
     let held = link::held(&app); // 연결 해제한 기기 (0.2.7)
     let mut list: Vec<serde_json::Value> = link::devices(&app)
         .iter()
         .map(|d| {
-            let name = link::engine_name(&c, d);
-            serde_json::json!({ "id": d.id, "name": name, "os": d.os, "files": on.iter().any(|x| x.0 == d.id), "paired": d.id != "mac", "held": held.contains(&d.id) })
+            serde_json::json!({ "id": d.id, "name": d.name, "os": d.os, "files": on.iter().any(|x| x.0 == d.id), "paired": d.id != "mac", "held": held.contains(&d.id) })
         })
         .collect();
     // 서브: 짝 맺은 메인도 보낼 곳이다(흔들기 받침 · 포탈 · 보내기) — 메인은 기기 목록이 아니라 link.serverPk 로만 기억한다 (0.2.3)
-    if c.role == "sub" {
+    if role == "sub" {
         let s = app.store("hera.json").ok();
         let get = |k: &str| s.as_ref().and_then(|s| s.get(k)).and_then(|v| v.as_str().map(String::from));
         if let Some(pk) = get("link.serverPk").filter(|pk| !list.iter().any(|d| d["id"] == pk.as_str())) {
@@ -579,6 +578,8 @@ pub fn run() {
         prev(info);
     }));
     tauri::Builder::default()
+        // 창 라이브러리(tao)가 키보드 raw input 을 등록하면, 헤라 창(설정)이 앞에 있을 때 키보드 훅이 불리지 않아 서브 PC 로 키가 안 갔다 → 등록하지 않는다 (wry #1761)
+        .device_event_filter(tauri::DeviceEventFilter::Always)
         .plugin(tauri_plugin_single_instance::init(|app, args, _| {
             if args.iter().any(|a| a == "--headless") {
                 return; // 엔진은 이미 돈다

@@ -516,6 +516,9 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
             Ok(Value::Null)
         }
         "notch_state" if crate::sim() => Ok(crate::watch::notch_state()),
+        // 이 프로세스가 등록한 raw input 수 — 0 이어야 헤라 창이 앞에 있어도 키보드 훅이 불린다
+        #[cfg(windows)]
+        "raw_input" if crate::sim() => Ok(json!(crate::input::raw_input_count())),
         // W3 붙음 확인: ARA 가 {cmd:"attach", app:"ara", version} 로 붙는다(이 연결이 끊기면 풀림).
         // 답 = 이 헤라가 노치 허락 알림을 보이는가 · 노치의 답이 오는 이벤트 이름 · 그 모양
         "attach" => Ok(json!({

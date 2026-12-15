@@ -483,6 +483,17 @@ mod win {
         }
     }
 
+    /// 이 프로세스가 등록한 raw input 장치 수 (시험용)
+    pub fn raw_input_count() -> u32 {
+        #[link(name = "user32")]
+        extern "system" {
+            fn GetRegisteredRawInputDevices(list: *mut std::ffi::c_void, n: *mut u32, size: u32) -> u32;
+        }
+        let mut n = 0;
+        unsafe { GetRegisteredRawInputDevices(std::ptr::null_mut(), &mut n, 16) }; // 16 = sizeof(RAWINPUTDEVICE) x64
+        n
+    }
+
     /// 입력 스레드 (훅 · 커서 숨김 창 · 보내는 스레드). on = 넘어감 · 한/영 알림, send = 기기에게 보내기
     pub fn start(on: impl Fn(Event) + Send + Sync + 'static, send: impl Fn(&str, Value) + Send + 'static) {
         if ON.set(Box::new(on)).is_err() {

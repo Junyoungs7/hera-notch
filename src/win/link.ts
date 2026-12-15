@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { isTauri, linkApply, linkDevices, linkPair, linkStatus, linkUnpair, onEvent, useValue, type LinkCfg, type LinkDev, type LinkFilesEv, type LinkStatus } from '../data/api'
 
 /* Hera Link 상태 묶음 — 패널 · 설정 창이 같이 쓴다. 연결 상태 'link-status', 암호 채널 'link-files'. */
-export const LINK_DEFAULT: LinkCfg = { me: '', peer: 'MacBook', side: 'right', filePort: 24810, keymap: 'habit', keyRows: [], ime: 'hera', role: 'main', server: '' }
+export const LINK_DEFAULT: LinkCfg = { me: '', side: 'right', filePort: 24810, keymap: 'habit', keyRows: [], ime: 'hera', role: 'main', server: '' }
 const SIDE: Record<LinkCfg['side'], string> = { left: '왼쪽', right: '오른쪽', top: '위쪽', bottom: '아래쪽' }
 
 export function useLink() {
@@ -50,7 +50,7 @@ export function useDevices() {
 
 /** 상태 → 점(ok/warn/off) · 한 줄 제목 · 설명 (짧고 자연스러운 말) */
 export function linkLook(b: Pick<Link, 'on' | 'status' | 'pair' | 'cfg' | 'filesPeer' | 'pairedName'> & { serverName?: string | null; devs?: LinkDev[] }) {
-  const peer = b.status?.peer || b.pairedName || b.cfg?.peer || '맥'
+  const peer = (b.status?.state === 'connected' && b.status.peer) || (b.devs ?? []).map((d) => d.name).join(' · ') || b.pairedName || '연결할 PC'
   const st = b.status?.state ?? 'off'
   const side = SIDE[b.cfg?.side ?? 'right']
   if (b.pair) return { st: 'warn', title: `${b.pair.name} 연결 확인`, sub: '양쪽 숫자가 같으면 같아요를 누르세요', peer }
@@ -68,7 +68,7 @@ export function linkLook(b: Pick<Link, 'on' | 'status' | 'pair' | 'cfg' | 'files
   if (live.length > 1) return { st: 'ok', title: `${live.join(' · ')} 연결됨`, sub: '마우스를 그 기기 쪽 끝으로 밀면 넘어가요', peer: live[0] }
   if (st === 'connected') return { st: 'ok', title: `${peer} 연결됨`, sub: `${side} · 마우스를 ${side} 끝으로 밀면 넘어가요`, peer }
   if (st === 'error') return { st: 'warn', title: '연결에 문제가 있어요', sub: b.status?.detail || '설정 → 연결을 확인하세요', peer }
-  return { st: 'off', title: `${peer} 기다리는 중`, sub: '맥이 켜지면 자동으로 이어져요', peer }
+  return { st: 'off', title: `${peer} 기다리는 중`, sub: '그 PC가 켜지거나 절전에서 깨면 저절로 이어져요', peer }
 }
 
 /** 함께 쓰기 스위치 (store link.share.<k>, 없으면 켬 — Rust link::shared 와 같은 규칙) */

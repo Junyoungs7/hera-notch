@@ -122,7 +122,7 @@ export const shelfFolder = () => invoke('shelf_folder')
 
 /* ── Hera Link (윈도우 = 중심). 연결 상태 'link-status', 화면 전환 'link-switch', 파일 채널 'link-files' ── */
 export type LinkCfg = {
-  me: string; peer: string; side: 'left' | 'right' | 'top' | 'bottom'; filePort: number
+  me: string; side: 'left' | 'right' | 'top' | 'bottom'; filePort: number
   keymap: string; keyRows: [string, string][]; ime: string
   /** main = 이 PC 마우스·키보드로 다른 기기를 움직임 · sub = 다른 PC(중심)가 이 PC 를 움직임 */
   role: 'main' | 'sub'

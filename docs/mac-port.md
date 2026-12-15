@@ -56,6 +56,7 @@ loop {
     sleep(backoff); // 1→2→4…30s
 }
 ```
+- 위는 얼개만이에요. 실제로는 `link.rs` `files_client` 를 그대로 써요(역할 sub). 짝 맺은 메인에는 3초마다 다시 걸어요(1.0.2) — 새로 만들지 마세요.
 - `Config.secret`/`known_peer` 는 맥 store 의 `link.key`/`link.peerPk` (윈도우와 같은 키 이름).
 - 받은 파일: `~/Downloads/Hera/` → 선반 (store `shelf:<id>`, `from: "pc"` 쪽에서 보면 '윈도우에서 받음').
 - 패널 표시(페어링 코드·연결 상태)는 React 가 공용 — 이벤트 이름만 같게 (`link-status`, `link-switch`, `link-files`).

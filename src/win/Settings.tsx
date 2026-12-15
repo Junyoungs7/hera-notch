@@ -140,7 +140,7 @@ function LinkPane({ b, tab, setTab, say }: { b: Link; tab: LinkTab; setTab: (t: 
   const put = (patch: Partial<LinkCfg>) => b.setCfg({ ...c, ...patch })
   const look = linkLook(b)
   const m = mapped(c)
-  const field = (key: 'me' | 'peer' | 'filePort', label: string, width: number, num = false) => (
+  const field = (key: 'me' | 'filePort', label: string, width: number, num = false) => (
     <input className={`inp ${num ? 'mono' : ''}`} key={String(c[key])} defaultValue={c[key]} style={{ width }} aria-label={label}
       onKeyDown={(e) => e.key === 'Enter' && e.currentTarget.blur()}
       onBlur={(e) => {
@@ -216,12 +216,11 @@ function LinkPane({ b, tab, setTab, say }: { b: Link; tab: LinkTab; setTab: (t: 
       )}
       {tab === 'adv' && (
         <>
-          <Row t="맥 위치" s="이 PC 화면 기준 · 모니터마다 정하려면 화면 배치">
-            <select value={c.side} aria-label="맥 위치" onChange={(e) => put({ side: e.target.value as LinkCfg['side'] })}>
+          <Row t="연결된 PC 위치" s="이 PC 화면 기준 · 모니터마다 정하려면 화면 배치">
+            <select value={c.side} aria-label="연결된 PC 위치" onChange={(e) => put({ side: e.target.value as LinkCfg['side'] })}>
               {[['right', '오른쪽'], ['left', '왼쪽'], ['top', '위'], ['bottom', '아래']].map(([v, l]) => <option key={v} value={v}>{l}</option>)}
             </select>
           </Row>
-          <Row t="맥 이름" s="맥 Hera에 적힌 이름과 같아야 해요">{field('peer', '맥 이름', 160)}</Row>
           <Row t="연결 포트" s="입력·클립보드·파일이 모두 이 암호 채널로 (짝을 맞춘 기기만)">{field('filePort', '연결 포트', 90, true)}</Row>
         </>
       )}
