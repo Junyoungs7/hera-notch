@@ -617,9 +617,12 @@ pub fn run() {
             let h = app.handle();
             // %APPDATA%\dev.hera.dock\link (0.1 의 Deskflow 사본 · 인증서)는 건드리지 않는다 — 설치판 0.1 과 ARA 플러그인 0.2 를 오가도 0.1 의 짝이 남게
             // 엔진 (화면 없이도): 연결 · 입력 · 클립보드 · 파일 · 사람 · 자동 업데이트 · 제어 통로
-            if !sim() {
+            // 시험판은 --sim-link 일 때만 연결을 켠다 (127.0.0.1 만 · 비콘 없음 — link_sleep_check.py)
+            if !sim() || has_arg("--sim-link") {
                 link::start(h.clone());
                 link::files_start(h);
+            }
+            if !sim() {
                 people::start(h); // 사람에게 보내기 (켜져 있으면)
             }
             if !managed() && !sim() {

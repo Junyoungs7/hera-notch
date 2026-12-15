@@ -562,6 +562,9 @@ fn my_pk(app: &AppHandle) -> String {
 
 /// 24811 듣기 + 역할대로 비콘. 메인 = port 넣고 늘(새 기기가 찾게), 서브 = port 없이 이어지기 전까지만.
 fn near_start(app: &AppHandle) {
+    if crate::sim() {
+        return; // 시험판: 사내망에 알리지 않고, 진짜 헤라가 쓸 24811 도 잡지 않는다
+    }
     let me = my_pk(app);
     let (a1, a2, a3) = (app.clone(), app.clone(), app.clone());
     let m = me.clone();
@@ -1091,7 +1094,8 @@ pub fn files_start(app: &AppHandle) {
         return;
     }
     let port = read_cfg(app).1.file_port;
-    let listener = match std::net::TcpListener::bind((std::net::Ipv4Addr::UNSPECIFIED, port)) {
+    let at = if crate::sim() { std::net::Ipv4Addr::LOCALHOST } else { std::net::Ipv4Addr::UNSPECIFIED }; // 시험판은 이 PC 안에서만
+    let listener = match std::net::TcpListener::bind((at, port)) {
         Ok(l) => l,
         Err(e) => {
             set(app, |s| s.detail = format!("파일을 주고받을 포트 {port}를 열 수 없어요: {e}"));

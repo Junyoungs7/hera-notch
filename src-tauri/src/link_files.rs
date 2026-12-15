@@ -253,8 +253,8 @@ impl Conn {
             return;
         }
         // bye 는 되면 보낸다. 절전한 상대면 보내기가 막혀 있다 → 기다리지 않는다(부른 쪽이 CONNS 를 쥐고 있어 14초씩 다 멈췄다, 1.0.0)
-        let _ = self.sock.set_write_timeout(Some(Duration::from_millis(200)));
         if let Ok(mut tx) = self.tx.try_lock() {
+            let _ = tx.stream.set_write_timeout(Some(Duration::from_millis(200)));
             let _ = tx.send(T_JSON, br#"{"t":"bye"}"#);
         }
         let _ = self.sock.shutdown(std::net::Shutdown::Both);
@@ -355,9 +355,12 @@ pub fn run(stream: TcpStream, server: bool, cfg: &Config, sink: Sink, on_conn: &
     // os: 윈도우 Hera 는 "windows" (맥 Hera 는 보내지 않는다 → 받는 쪽은 맥으로 본다). 옛 판은 모르는 필드를 무시한다
     let hello = json!({ "t": "hello", "v": VERSION, "name": cfg.name, "pk": hex(&public_of(&cfg.secret)), "eph": hex(&public_of(&eph)), "fp": cfg.engine_fp, "os": std::env::consts::OS, "input": 1 });
     write_frame(&mut wr, hello.to_string().as_bytes())?;
-    stream.set_read_timeout(Some(Duration::from_secs(10)))?;
+    // ⚠ 제한 시간은 실제로 읽고 쓰는 손잡이(rd · wr)에 건다. Windows 는 복제한 소켓(try_clone)끼리 제한 시간을 나누지 않는다 —
+    // 원본에만 걸어 둬서 상대가 절전해도 읽기가 끝없이 기다리고 8초 끊김 판정이 한 번도 돌지 않았다 (1.0.0 까지)
+    rd.get_ref().set_read_timeout(Some(Duration::from_secs(10)))?;
     let peer: Value = serde_json::from_slice(&read_frame(&mut rd)?).map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e))?;
-    stream.set_read_timeout(None)?;
+    rd.get_ref().set_read_timeout(None)?;
+    wr.set_write_timeout(Some(Duration::from_secs(5)))?;
     let bad = || std::io::Error::new(std::io::ErrorKind::InvalidData, "bad hello");
     if peer["t"] != "hello" || peer["v"].as_u64() != Some(VERSION) {
         return Err(bad());
@@ -369,10 +372,9 @@ pub fn run(stream: TcpStream, server: bool, cfg: &Config, sink: Sink, on_conn: &
     let k = derive(server, &cfg.secret, &eph, &ppk, &peph);
     let tx = Tx { stream: wr, aead: ChaCha20Poly1305::new(Key::from_slice(&k.send)), n: 0 };
     let closed = Arc::new(AtomicBool::new(false));
-    stream.set_read_timeout(Some(Duration::from_millis(500)))?; // read_full 이 closed 를 보게
+    rd.get_ref().set_read_timeout(Some(Duration::from_millis(500)))?; // read_full 이 closed 를 보게
     // 새 판(input 1)은 2초마다 ping 을 보낸다 → 8초 동안 아무것도 안 오면 끊긴 것. 옛 판은 말이 없을 수 있어 기다리기만
     let peer_input = peer["input"].as_u64().unwrap_or(0) >= 1;
-    stream.set_write_timeout(Some(Duration::from_secs(5)))?;
     let mut rx = Rx { stream: rd, aead: ChaCha20Poly1305::new(Key::from_slice(&k.recv)), n: 0, closed: closed.clone(), last: Instant::now(), idle: None };
     let known = cfg.known_peer == Some(ppk) || cfg.known.contains(&ppk);
     let (ctx, crx) = channel();
