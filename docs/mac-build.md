@@ -1,6 +1,6 @@
 # 헤라 맥 빌드 (Apple Silicon)
 
-저장소: https://github.com/Junyoungs7/hera-notch (비공개) · 가지 `notch`
+저장소: https://github.com/Junyoungs7/hera-notch (비공개) · 가지 `main`
 
 맥에서 직접 빌드해요. GitHub Actions 는 쓰지 않아요. M 칩 맥만 지원하고, 서명은 ad-hoc 으로 시작해요.
 만든 파일은 리드가 받아 사이트에 올려요.
@@ -46,7 +46,7 @@ mkdir -p ~/.hera && echo '<리드가 알려 준 주소>/downloads/hera' > ~/.her
 
 ```sh
 gh auth login                                            # GitHub.com → HTTPS → 브라우저로 로그인
-gh repo clone Junyoungs7/hera-notch ~/src/hera -- -b notch
+gh repo clone Junyoungs7/hera-notch ~/src/hera -- -b main
 cd ~/src/hera && git log --oneline -1                    # 맨 위 커밋이 보이면 됨
 ```
 
