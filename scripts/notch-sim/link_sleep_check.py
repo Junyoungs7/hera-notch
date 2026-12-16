@@ -117,7 +117,9 @@ def main(exe):
             n = c("raw_input"); ok("키보드 훅을 막는 raw input 등록 없음", n == 0, f"{n}개")
             c("notch_sim", x=-50000, y=-50000)
             while not c("notch_state"): time.sleep(0.2)
-            hw = [h for h, p, vis, r in sim.windows_of(hd) if p == pid and r == c("notch_state")["win"]][0]
+            hw, t = None, time.time()
+            while not hw and time.time() - t < 15:  # 노치 창이 자리를 잡을 때까지 (PC 가 바쁘면 늦다)
+                hw = next((h for h, p, vis, r in sim.windows_of(hd) if p == pid and r == c("notch_state")["win"]), None) or time.sleep(0.2)
             # 화면 스레드가 답하나 — 0.1초마다, 가장 오래 걸린 시간
             slow, done = [0.0], threading.Event()
             f = ctypes.WinDLL("user32").SendMessageTimeoutW; f.argtypes = [wt.HWND, wt.UINT, wt.WPARAM, wt.LPARAM, wt.UINT, wt.UINT, ctypes.c_void_p]

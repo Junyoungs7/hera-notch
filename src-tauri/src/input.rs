@@ -168,6 +168,21 @@ pub fn key_msg(sc: u32, extended: bool, vk: u32, down: bool) -> serde_json::Valu
     serde_json::json!({ "t": "k", "sc": (sc & 0xFF) | if extended { 0xE000 } else { 0 }, "vk": vk, "d": down })
 }
 
+/// 한/영 · 한자 · 오른쪽 Alt 가상 키 (기록할 키)
+pub const IME_VKS: [u32; 3] = [0x15, 0x19, 0xA5];
+
+/// 받는 쪽에서 한/영(0x15) · 한자(0x19)를 넣을 값 = (가상 키, 스캔, 확장). 가상 키와 원래 스캔 코드를 같이 넣어
+/// 진짜로 누른 것과 같은 메시지가 되게 한다 — 1.0.4 까지는 가상 키만(스캔 0) 넣어 WebView2 입력칸(새 Outlook · Teams · 헤라 창)이 무시했다.
+/// 가상 키가 있으니 받는 PC 의 키보드 종류(오른쪽 Alt 가 한/영인지)와 상관없다. 스캔이 없으면 한/영 · 한자 키 자리(0x72 · 0x71, 확장)
+pub fn ime_key(sc: u32, vk: u32) -> Option<(u16, u16, bool)> {
+    let spare = match vk {
+        0x15 => 0x72,
+        0x19 => 0x71,
+        _ => return None,
+    };
+    Some(if sc & 0xFF == 0 { (vk as u16, spare, true) } else { (vk as u16, (sc & 0xFF) as u16, sc & 0xE000 != 0) })
+}
+
 #[cfg(windows)]
 pub use win::*;
 
@@ -422,7 +437,11 @@ mod win {
         let mac = s.mac_devs.contains(&dev);
         drop(g);
         if mac && k.vkCode == VK_HANGUL.0 as u32 {
-            if down {
+            // 누르고 있으면 반복 누름이 온다 → 처음 누를 때 한 번만 바꾼다 (여러 번 바뀌지 않게)
+            static HELD_HAN: AtomicBool = AtomicBool::new(false);
+            if !down {
+                HELD_HAN.store(false, Ordering::Relaxed);
+            } else if !HELD_HAN.swap(true, Ordering::Relaxed) {
                 if let Some(f) = ON.get() {
                     f(Event::Hangul { dev });
                 }
@@ -541,6 +560,10 @@ mod win {
             batch.extend(rx.try_iter());
             for (i, Out::To(dev, v)) in batch.iter().enumerate() {
                 let is_move = v["t"] == "m";
+                // 한/영 · 한자 · 오른쪽 Alt 가 무엇으로 나가는지 (실기에서 어디서 막히는지 보려고 — 누를 때만)
+                if v["t"] == "k" && v["d"] == true && v["vk"].as_u64().is_some_and(|k| super::IME_VKS.contains(&(k as u32))) {
+                    crate::log_to("input.log", &format!("보냄 vk {:#x} sc {:#x}", v["vk"].as_u64().unwrap_or(0), v["sc"].as_u64().unwrap_or(0)));
+                }
                 if is_move && batch.get(i + 1).is_some_and(|Out::To(d2, v2)| d2 == dev && v2["t"] == "m") {
                     continue;
                 }
@@ -588,9 +611,13 @@ mod win {
 
     fn key(sc: u32, vk: u32, d: bool) {
         let up = if d { KEYBD_EVENT_FLAGS(0) } else { KEYEVENTF_KEYUP };
-        // 한/영 · 한자는 가상 키로 (스캔코드로는 키보드 종류마다 다르다)
-        let ki = if vk == VK_HANGUL.0 as u32 || vk == VK_HANJA.0 as u32 {
-            KEYBDINPUT { wVk: VIRTUAL_KEY(vk as u16), dwFlags: up, ..Default::default() }
+        // 한/영 · 한자: 가상 키 + 원래 스캔 (super::ime_key — 스캔코드만으로는 키보드 종류마다 다르고, 가상 키만으로는 WebView2 가 무시)
+        let ki = if let Some((v, s, ext)) = super::ime_key(sc, vk) {
+            if d {
+                crate::log_to("input.log", &format!("받음 vk {vk:#x} sc {sc:#x} → 넣음 vk {v:#x} scan {s:#x}{}", if ext { " 확장" } else { "" }));
+            }
+            let ext = if ext { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
+            KEYBDINPUT { wVk: VIRTUAL_KEY(v), wScan: s, dwFlags: ext | up, ..Default::default() }
         } else {
             let ext = if sc & 0xE000 != 0 { KEYEVENTF_EXTENDEDKEY } else { KEYBD_EVENT_FLAGS(0) };
             KEYBDINPUT { wScan: (sc & 0xFF) as u16, dwFlags: KEYEVENTF_SCANCODE | ext | up, ..Default::default() }
@@ -838,6 +865,24 @@ mod tests {
         assert!(matches!(r.local(1919.0, 270.0, 450), Act::Arm { .. }), "0.45초 = 늦음 (간격 0.4초)");
         let mut r = router();
         assert!(matches!(r.local(1919.0, 270.0, 0), Act::Enter { .. }), "두 번 톡톡 끔 = 바로 넘어감");
+    }
+
+    #[test]
+    fn ime_keys_carry_virtual_key_and_scan() {
+        // 오른쪽 Alt 가 한/영인 키보드(kbd101a): 훅이 받은 그대로 sc E038 · vk 0x15 → 가상 키 + 스캔 0x38 확장
+        assert_eq!(ime_key(0xE038, 0x15), Some((0x15, 0x38, true)));
+        // 한자(오른쪽 Ctrl, E01D)
+        assert_eq!(ime_key(0xE01D, 0x19), Some((0x19, 0x1D, true)));
+        // 스캔 없이 온 한/영 · 한자 = 한/영 · 한자 키 자리
+        assert_eq!(ime_key(0, 0x15), Some((0x15, 0x72, true)));
+        assert_eq!(ime_key(0xE000, 0x19), Some((0x19, 0x71, true)));
+        // 전용 한/영 키(확장 아님)는 그대로
+        assert_eq!(ime_key(0x72, 0x15), Some((0x15, 0x72, false)));
+        // 다른 키(오른쪽 Alt 가 VK_RMENU 인 키보드 포함)는 스캔코드로 — 받는 PC 배열대로
+        assert_eq!(ime_key(0xE038, 0xA5), None);
+        assert_eq!(ime_key(0x1E, 0x41), None);
+        // 보내는 메시지는 훅 값 그대로
+        assert_eq!(key_msg(0x38, true, 0x15, true), serde_json::json!({ "t": "k", "sc": 0xE038, "vk": 0x15, "d": true }));
     }
 
     #[test]

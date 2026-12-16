@@ -749,7 +749,10 @@ fn on_input(app: &AppHandle, e: crate::input::Event) {
                 crossing_fx(app, false, Some((x, y)));
             }
         }
-        Event::Hangul { dev } => send_to(&dev, json!({ "t": "ime", "action": "toggle" })),
+        Event::Hangul { dev } => {
+            crate::log_to("input.log", "보냄 맥 한/영 전환 (ime toggle)");
+            send_to(&dev, json!({ "t": "ime", "action": "toggle" }))
+        }
         // 두 번 툭 첫 닿음: 그 가장자리 띠만 잠깐 빛난다(물결 없음 — 넘어간 것처럼 보이지 않게)
         Event::Armed { side, x, y } => {
             if crate::UI.load(std::sync::atomic::Ordering::Relaxed) {
