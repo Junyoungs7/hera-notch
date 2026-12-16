@@ -278,6 +278,8 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
                 "cfg": crate::link::read_cfg(app).1,
                 "share": get("link.share", json!({})),
                 "fx": { "ripple": get("ripple.enabled", json!(true)) },
+                "crossing": get("link.cross", json!(true)), // 넘어가기(노치 스위치) — 꺼도 연결은 그대로
+                "tap": get("link.tap", json!(true)), // 두 번 톡톡 쳐야 넘어가기
                 "people": { "enabled": crate::people::enabled(app), "name": crate::people::my_name(app) },
                 // 받는 폴더: dir = 지금 쓰는 곳(없어졌으면 여기서 기본으로 돌아가며 알린다), custom = 사용자가 고른 곳인가, default = 다운로드\Hera
                 "files": { "dir": crate::link::recv_dir(app).display().to_string(), "custom": s.get("files.dir").is_some(), "default": crate::link::default_dir(app).display().to_string() },
@@ -298,6 +300,12 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
             }
             if let Some(clip) = arg("share")["clip"].as_bool() {
                 store_set(app, "link.share", json!({ "clip": clip }))?;
+            }
+            if let Some(on) = arg("crossing").as_bool() {
+                store_set(app, "link.cross", json!(on))?;
+            }
+            if let Some(on) = arg("tap").as_bool() {
+                store_set(app, "link.tap", json!(on))?;
             }
             if let Some(on) = arg("fx")["ripple"].as_bool() {
                 store_set(app, "ripple.enabled", json!(on))?;
@@ -554,6 +562,15 @@ fn handle(app: &AppHandle, r: &Value) -> Result<Value, String> {
         // 이 프로세스가 등록한 raw input 수 — 0 이어야 헤라 창이 앞에 있어도 키보드 훅이 불린다
         #[cfg(windows)]
         "raw_input" if crate::sim() => Ok(json!(crate::input::raw_input_count())),
+        #[cfg(windows)]
+        "input_segs" if crate::sim() => Ok(json!(crate::input::seg_count())),
+        #[cfg(windows)]
+        "input_tap" if crate::sim() => Ok(json!(crate::input::tap_ms())),
+        // 설정 창이 store 에 바로 쓰는 것과 같게 (apply 를 부르지 않음 — store 변경 듣기가 적용하는지 보는 시험)
+        "store_put" if crate::sim() => {
+            store_set(app, arg("key").as_str().ok_or("key")?, arg("value"))?;
+            Ok(json!(true))
+        }
         // W3 붙음 확인: ARA 가 {cmd:"attach", app:"ara", version} 로 붙는다(이 연결이 끊기면 풀림).
         // 답 = 이 헤라가 노치 허락 알림을 보이는가 · 노치의 답이 오는 이벤트 이름 · 그 모양
         "attach" => Ok(json!({

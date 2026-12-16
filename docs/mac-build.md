@@ -150,7 +150,7 @@ gh release create mac-$V out/* --prerelease --title "mac $V"
 
 폰 연결은 지금 윈도우 전용이라 맥판에서는 뒤로 미뤄요. M5 까지만으로도 맥 첫 판을 낼 수 있어요.
 
-## 7. 연결에서 꼭 지킬 것 (윈도우 1.0.1 ~ 1.0.3 에서 고친 것)
+## 7. 연결에서 꼭 지킬 것 (윈도우 1.0.1 ~ 1.0.4 에서 고친 것)
 
 실제로 쓰다가 나온 문제들이에요. 맥에서도 처음부터 지켜요.
 
@@ -163,6 +163,7 @@ gh release create mac-$V out/* --prerelease --title "mac $V"
 | 이름이 늘 "MacBook" | 설정 기본값을 보여 줌 | 상대가 알려 준 이름을 써요. 맥은 `scutil --get ComputerName` 을 알려 줘요(`pc_name`) |
 | 설정 창이 앞에 있으면 키보드가 서브로 안 감 | 창 라이브러리의 raw input 이 키보드 훅을 막음 | 윈도우 중심 PC 만의 문제라 맥에는 없어요. 단, 맥의 헤라 설정 창이 앞에 있을 때도 넘어온 키가 들어가는지는 확인 |
 | 혼자 쓰다가 헤라가 죽음 (1.0.2, 0xc0000374) | 비콘 스레드가 3초마다 `app.store()` 로 AppHandle 을 복제 · 해제했어요. 윈도우 tao 는 그 안의 참조 수가 `Rc` 라 메인 스레드와 동시에 고치면 어긋나요 | 맥 tao 는 채널이라 이 경합이 없어요. 그래도 규칙은 같아요. 다른 스레드에서는 `crate::app()` 을 빌려 쓰고 `app.clone()` 을 하지 않아요. 설정은 `HeraStore` 의 `app.store()` 로 읽어요(복제 없음). 윈도우는 `vendor/tao` 에서 `Arc` 로 고쳤어요(`Cargo.toml` 의 patch) |
+| 노치 넘어가기를 끄면 연결이 끊김 (1.0.3) | 넘어가기 키가 연결 켜기(`link.enabled`)를 같이 썼어요 | 넘어가기는 `link.cross` 따로예요. 중심 PC(윈도우)만 읽어요. 맥 노치에 넘어가기 키를 두면 `link.enabled` 가 아니라 이 키를 써요 |
 
 맥에만 있는 것 (아직 코드 없음 — M5 · M6 에서)
 - **App Nap**: 뒤에 있는 앱은 타이머가 늦어져요. ping 이 8초 넘게 밀리면 윈도우가 끊어요 → 이어져 있는 동안 `NSProcessInfo.beginActivity(.userInitiatedAllowingIdleSystemSleep)` 를 잡고, 끊기면 놓기. 맥이 자는 것은 막지 않아요

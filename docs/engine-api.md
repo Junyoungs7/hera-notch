@@ -54,8 +54,8 @@
 | `status` | — | `status` (아래) |
 | `devices` | — | `[{id, name, os: "mac"\|"win", files: 지금 연결됨, paired}]` |
 | `enable` | `on`: bool | 연결 켜기/끄기(`link.enabled`) → `status` |
-| `settings_get` | — | `{cfg, share: {clip}, fx: {ripple}, people: {enabled, name}, files: {dir, custom, default}}`. `files.dir` = 받는 폴더(지금 쓰는 곳), `custom` = 사용자가 고른 곳인가, `default` = 다운로드\Hera |
-| `settings_set` | `cfg`(일부, 아래 키) · `share: {clip}` · `fx: {ripple}` · `people: {enabled, name}` · `files: {dir}`(`""` = 기본으로, 없는 폴더는 오류) — 준 것만 바꿉니다 | 바뀐 뒤의 `settings_get` |
+| `settings_get` | — | `{cfg, share: {clip}, fx: {ripple}, crossing, tap, people: {enabled, name}, files: {dir, custom, default}}`. `crossing` = 넘어가기(`link.cross`, 꺼도 연결은 그대로), `tap` = 두 번 톡톡 쳐야 넘어가기(`link.tap`, 0.4초). `files.dir` = 받는 폴더(지금 쓰는 곳), `custom` = 사용자가 고른 곳인가, `default` = 다운로드\Hera |
+| `settings_set` | `cfg`(일부, 아래 키) · `share: {clip}` · `fx: {ripple}` · `crossing`: bool · `tap`: bool · `people: {enabled, name}` · `files: {dir}`(`""` = 기본으로, 없는 폴더는 오류) — 준 것만 바꿉니다 | 바뀐 뒤의 `settings_get` |
 | `pair_confirm` | `ok`: bool | 기기 짝 맞추기 숫자 확인 (`status.pairing`이 있을 때) |
 | `unpair` | `dev`: 기기 id, 또는 `all: true` | 기기 빼기. 둘 다 없으면 오류 |
 | `send_file` | `path`, `dev`: 기기 id (없으면 첫 기기) | `{started: true}`. 결과는 `link-files`의 `sent` 이벤트 |

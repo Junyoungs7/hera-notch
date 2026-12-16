@@ -26,8 +26,8 @@ pub struct Cfg {
     pub role: String,
     /// sub: 중심 PC 주소 (비우면 같은 네트워크에서 자동으로 찾음)
     pub server: String,
-    /// 넘어가기(0.2.6): "" 또는 "now" = 가장자리에 닿으면 바로 · "tap" = 두 번 툭(input::DOUBLE_TAP_MS 안에 다시 닿아야).
-    /// 옛 deskflow 때 남은 doubleTap 값은 쓰지 않는다(개발 PC에 true 로 남아 있어 기본이 바뀐다).
+    /// 0.2.6 의 두 번 툭 고르기("tap"). 1.0.4 부터 읽지 않는다 — 설정 스위치 store `link.tap`(기본 켬)으로 옮김.
+    /// 옛 deskflow 때 남은 doubleTap 값도 쓰지 않는다(개발 PC에 true 로 남아 있어 기본이 바뀐다).
     pub cross: String,
 }
 
@@ -467,7 +467,8 @@ pub fn update_edges(app: &AppHandle) {
 #[cfg(windows)]
 fn input_plan(app: &AppHandle) {
     let (on, c) = read_cfg(app);
-    let can: Vec<String> = if on && c.role != "sub" { ready().iter().filter(|x| x.input).map(|x| x.peer_pk.clone()).collect() } else { vec![] };
+    // 넘어가기 꺼짐(link.cross = false, 노치 스위치): 연결은 두고 넘어갈 구간만 비운다 → 넘어가 있던 커서도 이 PC 로 돌아온다
+    let can: Vec<String> = if on && c.role != "sub" && crate::flag(app, "link.cross", true) { ready().iter().filter(|x| x.input).map(|x| x.peer_pk.clone()).collect() } else { vec![] };
     let (mons, p) = plan(app);
     let segs: Vec<ll::Seg> = p.segs.into_iter().filter(|g| can.contains(&g.dev)).collect();
     let devs = can
@@ -481,7 +482,7 @@ fn input_plan(app: &AppHandle) {
     let wins = crate::watch::monitors();
     let park = wins.iter().find(|m| m.3).or(wins.first()).map_or((0, 0), |m| ((m.1[0] + m.1[2] / 2.0) as i32, (m.1[1] + m.1[3] / 2.0) as i32));
     let b = desk_bbox();
-    let tap = if c.cross == "tap" { crate::input::DOUBLE_TAP_MS } else { 0 };
+    let tap = if crate::flag(app, "link.tap", true) { crate::input::DOUBLE_TAP_MS } else { 0 };
     crate::input::set_plan(b, segs, devs, macs, park, tap);
 }
 

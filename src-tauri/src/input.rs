@@ -4,8 +4,9 @@
 // 가장자리 구간 = link_layout 의 Seg (설정 캔버스 배치). 기기 좌표 = 그 기기가 알려 준 모니터 (윈도우 물리 px · 맥 포인트).
 use crate::link_layout::{opposite_side, Seg};
 
-/// 두 번 툭 넘어가기(0.2.6, deskflow switchDoubleTap 처럼): 가장자리에 닿고 → 살짝 물러났다가 → 이 시간 안에 다시 닿아야 넘어간다.
-pub const DOUBLE_TAP_MS: u64 = 500;
+/// 두 번 툭 넘어가기(0.2.6, deskflow switchDoubleTap 처럼): 가장자리에 닿고 → 살짝 물러났다가 → 처음 닿은 때부터 이 시간 안에 다시 닿아야 넘어간다.
+/// 1.0.4: 설정 스위치 store `link.tap`(기본 켬) · 0.5 → 0.4초
+pub const DOUBLE_TAP_MS: u64 = 400;
 
 /// 두 번 툭: 처음 닿은 가장자리(key = "기기:방향", 돌아올 때는 "back:기기:방향") · 시각(ms) · 그 뒤 가장자리에서 물러났나
 #[derive(Debug, Default, Clone)]
@@ -483,6 +484,16 @@ mod win {
         }
     }
 
+    /// 지금 넘어갈 수 있는 구간 수 (시험용 — 넘어가기 꺼짐이면 0)
+    pub fn seg_count() -> usize {
+        ST.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |s| s.r.segs.len())
+    }
+
+    /// 두 번 툭 시간(ms, 0 = 끔 · 시험용)
+    pub fn tap_ms() -> u64 {
+        ST.lock().unwrap_or_else(|e| e.into_inner()).as_ref().map_or(0, |s| s.r.tap_ms)
+    }
+
     /// 이 프로세스가 등록한 raw input 장치 수 (시험용)
     pub fn raw_input_count() -> u32 {
         #[link(name = "user32")]
@@ -813,7 +824,7 @@ mod tests {
         assert_eq!(r.local(1919.0, 270.0, 1000), Act::Arm { side: "right".into(), x: 1919.0, y: 270.0 }, "처음 닿음 = 빛만");
         assert_eq!(r.local(1919.0, 271.0, 1100), Act::Pass, "닿은 채 밀어도 안 넘어감");
         assert_eq!(r.local(1900.0, 271.0, 1200), Act::Pass, "물러남");
-        assert!(matches!(r.local(1919.0, 270.0, 1400), Act::Enter { .. }), "0.5초 안에 다시 닿음 = 넘어감");
+        assert!(matches!(r.local(1919.0, 270.0, 1400), Act::Enter { .. }), "0.4초 안에 다시 닿음 = 넘어감");
         assert!(matches!(r.remote(-1.0, 0.0, 2000), Act::Move { .. }), "돌아올 때도 처음 닿음은 가둔다");
         assert!(matches!(r.remote(5.0, 0.0, 2100), Act::Move { .. }), "물러남");
         assert!(matches!(r.remote(-10.0, 0.0, 2200), Act::Leave { .. }), "다시 닿음 = 돌아옴");
@@ -821,6 +832,12 @@ mod tests {
         r.local(1919.0, 270.0, 0);
         r.local(1900.0, 270.0, 100);
         assert!(matches!(r.local(1919.0, 270.0, 900), Act::Arm { .. }), "늦으면 처음부터(다시 빛)");
+        let mut r = Router { tap_ms: DOUBLE_TAP_MS, ..router() };
+        r.local(1919.0, 270.0, 0);
+        r.local(1900.0, 270.0, 100);
+        assert!(matches!(r.local(1919.0, 270.0, 450), Act::Arm { .. }), "0.45초 = 늦음 (간격 0.4초)");
+        let mut r = router();
+        assert!(matches!(r.local(1919.0, 270.0, 0), Act::Enter { .. }), "두 번 톡톡 끔 = 바로 넘어감");
     }
 
     #[test]

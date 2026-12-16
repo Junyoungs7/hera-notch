@@ -9,8 +9,8 @@
 
 | # | 기능 | 하는 일 | 스위치 (store) |
 |---|---|---|---|
-| 1 | **노치** | 화면 위 가운데(또는 왼쪽 · 오른쪽 변)에 머물면 열리는 판: 기기 키(이어진 것부터 3개) · 짝 맺기 · 넘어가기 · 화면 배치 · 설정. 모든 알림이 여기 뜸 | `notch.place` · `notch.monitor` · `notch.dwell` · `notch.askAlerts` |
-| 2 | **연결** (Hera Link) | Hera 자체 입력 엔진(input.rs)으로 마우스, 키보드, 클립보드를 맥이나 다른 Windows와 함께 씁니다. 입력, 클립보드, 파일은 암호 채널 하나(6자리 숫자 비교 페어링)로 오갑니다. 모니터 배치, 맥 키 매핑, 한/영도 여기서 다룹니다 | `link.enabled` (기본 꺼짐 · 노치 넘어가기 키) |
+| 1 | **노치** | 화면 위 가운데(또는 왼쪽 · 오른쪽 변)에 머물면 열리는 판: 기기 키(이어진 것부터 3개) · 짝 맺기 · 넘어가기 · 화면 배치 · 설정. 모든 알림이 여기 뜸. 자리 · 모니터는 노치 설정과 설정 창 › 일반 › 노치 두 곳에서 같은 키로 | `notch.place` · `notch.monitor` · `notch.dwell` · `notch.askAlerts` |
+| 2 | **연결** (Hera Link) | Hera 자체 입력 엔진(input.rs)으로 마우스, 키보드, 클립보드를 맥이나 다른 Windows와 함께 씁니다. 입력, 클립보드, 파일은 암호 채널 하나(6자리 숫자 비교 페어링)로 오갑니다. 모니터 배치, 맥 키 매핑, 한/영도 여기서 다룹니다 | `link.enabled` (기본 꺼짐) · `link.cross` (노치 넘어가기 키) · `link.tap` (두 번 톡톡) |
 | 3 | **클립보드 공유** | 엔진의 클립보드 동기화. 최근 복사 목록은 없다 | `link.share.clip` (기본 켬) |
 | 4 | **파일 받기 · 보내기** | 받은 파일은 다운로드\Hera + 선반 저장 키(`shelf:*`) + 노치 알림(열기 · 폴더). 보내기는 흔들기 받침 · 가장자리 포탈 | — |
 | 5 | **허락 알림** | ARA 가 제어 통로로 보낸 허락 건을 노치에서 허락 · 거절(위험한 건은 거절만) → 답은 제어 통로 이벤트 `mobile-ask` | `notch.askAlerts` (기본 켬) |
@@ -46,6 +46,8 @@
 | 키 | 값 |
 |---|---|
 | `link.enabled` | bool |
+| `link.cross` | bool (기본 true) — 노치 넘어가기 키. 끄면 커서만 안 넘어가고 연결은 그대로 (1.0.4) |
+| `link.tap` | bool (기본 true) — 화면 끝에서 두 번 톡톡(0.4초 안) 쳐야 넘어가기 (1.0.4). `link.cfg.cross` 의 `"tap"` 과 옛 `doubleTap` 은 읽지 않음 |
 | `link.cfg` | `{ me, side: left\|right\|top\|bottom, port, tls, doubleTap, filePort, keymap: habit\|position\|shortcuts\|custom, keyRows: [[win, mac]…], ime: hera\|capslock\|ctrl-space\|cmd-space\|off }` |
 | `link.share` | `{ clip: bool }` |
 | `link.key` · `link.peerPk` · `link.peerName` | 파일 채널 X25519 비밀키(hex) · 페어링한 맥 공개키 · 이름 |

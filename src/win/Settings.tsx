@@ -66,6 +66,7 @@ function General({ say }: { say: (t: string) => void }) {
   const [getShare, setShare] = useShare()
   const [ripple, setRipple] = useValue('ripple.enabled', true)
   const [locator, setLocator] = useValue('locator.enabled', true)
+  const [tap, setTap] = useValue('link.tap', true)
   const [people, setPeople] = useValue('people.enabled', true)
   const [name, setName] = useValue('people.name', '')
   const [draft, setDraft] = useState(name)
@@ -75,8 +76,11 @@ function General({ say }: { say: (t: string) => void }) {
     <>
       <h1>일반</h1>
       <Row t="Windows 시작 시 Hera 실행" s="로그인하면 알림 영역에 조용히 시작해요"><Sw on={auto} label="Windows 시작 시 실행" set={(v) => (isTauri ? void autostart(v).then(setAuto) : setAuto(v))} /></Row>
+      <h2>노치</h2>
+      <NotchPlace />
       <h2>기능</h2>
       <Row t="클립보드 공유" s="연결된 PC(맥 · Windows)와 복사·붙여넣기를 함께 써요 (텍스트)"><Sw on={getShare('clip')} set={(v) => setShare('clip', v)} label="클립보드 공유" /></Row>
+      <Row t="두 번 톡톡 쳐야 넘어가기" s="화면 끝에 닿았다가 0.4초 안에 한 번 더 밀면 넘어가요 · 실수로 넘어가는 걸 막아요"><Sw on={tap} set={setTap} label="두 번 톡톡 쳐야 넘어가기" /></Row>
       <Row t="넘어갈 때 물결" s="마우스가 다른 PC로 넘어가고 돌아올 때 화면 끝에 물결"><Sw on={ripple} set={setRipple} label="넘어갈 때 물결" /></Row>
       <Row t="흔들어 커서 찾기" s="마우스를 좌우로 빠르게 흔들면 커서 둘레에 물결"><Sw on={locator} set={setLocator} label="흔들어 커서 찾기" /></Row>
       <h2>사람에게 보내기</h2>
@@ -88,6 +92,49 @@ function General({ say }: { say: (t: string) => void }) {
       {people && <PeopleList />}
       <h2>데이터</h2>
       <Row t="설정 폴더" s={<span className="mono">%APPDATA%\dev.hera.dock</span>}><button className="btn" onClick={folder} disabled={!isTauri}><Ico k="folder" />열기</button></Row>
+    </>
+  )
+}
+
+/* ── 노치 자리 (1.0.4) — 노치 안 설정과 같은 키(notch.place · notch.monitor)라 어느 쪽에서 바꿔도 같이 바뀐다 ── */
+type NMon = [string, [number, number, number, number], number, boolean]
+const MOCK_NMONS: NMon[] = [['DISPLAY1', [0, 0, 2560, 1440], 1.5, true], ['DISPLAY2', [2560, 180, 1920, 1080], 1, false]]
+const PLACES = [['top', '위'], ['left', '왼쪽'], ['right', '오른쪽']] as const
+function NotchPlace() {
+  const [place, setPlace] = useValue<string>('notch.place', 'top')
+  const [choice, setChoice] = useValue('notch.monitor', '')
+  const [mons, setMons] = useState<NMon[]>(isTauri ? [] : MOCK_NMONS)
+  useEffect(() => void (isTauri && invoke<NMon[]>('notch_monitors').then(setMons, () => {})), [])
+  const follow = choice === 'mouse'
+  const known = mons.some((m) => m[0] === choice) // 고른 모니터가 빠졌으면 Rust 처럼 주 모니터
+  const on = (m: NMon) => choice === m[0] || (!known && m[3])
+  const name = (m: NMon, i: number) => `${i + 1}${m[3] ? ' · 주 모니터' : ''}`
+  const [x0, y0] = [Math.min(...mons.map((m) => m[1][0])), Math.min(...mons.map((m) => m[1][1]))]
+  const [x1, y1] = [Math.max(...mons.map((m) => m[1][0] + m[1][2])), Math.max(...mons.map((m) => m[1][1] + m[1][3]))]
+  const k = mons.length ? Math.min(360 / (x1 - x0), 120 / (y1 - y0)) : 1 // 설정 창(720) 본문 폭 안
+  const at = mons.findIndex(on)
+  const label = PLACES.find((p) => p[0] === place)?.[1] ?? '위'
+  return (
+    <>
+      <div className="row nplace">
+        <span className="tt"><b>노치 자리</b><small>모니터와 자리를 눌러 골라요 · 노치의 설정에서 바꿔도 같이 바뀌어요</small></span>
+        <div className={`nmap${follow ? ' follow' : ''}`} role="radiogroup" aria-label="노치 자리">
+          <div className="nbox" style={{ width: (x1 - x0) * k, height: (y1 - y0) * k }}>
+            {mons.map((m, i) => (
+              <div key={m[0]} className="nm" data-on={!follow && on(m)} onClick={() => setChoice(m[0])}
+                style={{ left: (m[1][0] - x0) * k + 3, top: (m[1][1] - y0) * k, width: m[1][2] * k - 6, height: m[1][3] * k }}>
+                <span className="nmt">{name(m, i)}<small>{m[1][2]}×{m[1][3]}</small></span>
+                {PLACES.map(([p, l]) => (
+                  <button key={p} className={`spot ${p}`} role="radio" aria-checked={(follow || on(m)) && place === p} aria-label={`모니터 ${name(m, i)} ${l}`}
+                    onClick={(e) => (e.stopPropagation(), setPlace(p), follow || setChoice(m[0]))} />
+                ))}
+              </div>
+            ))}
+          </div>
+        </div>
+        <small className="nsum" role="status">{follow ? '마우스가 있는 모니터' : `모니터 ${at < 0 ? 1 : name(mons[at], at)}`} · {label}</small>
+      </div>
+      <Row t="마우스 있는 모니터 따라가기" s="켜면 마우스가 있는 모니터에 노치가 떠요 · 자리는 위에서 고른 대로"><Sw on={follow} set={(v) => setChoice(v ? 'mouse' : '')} label="마우스 있는 모니터 따라가기" /></Row>
     </>
   )
 }

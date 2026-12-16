@@ -174,6 +174,8 @@
 | 키 | 값 | 뜻 |
 |---|---|---|
 | `link.enabled` | bool | 연결 켜기 |
+| `link.cross` | bool (기본 true) | 넘어가기 (꺼도 연결은 그대로 · 중심 PC 만 읽음) |
+| `link.tap` | bool (기본 true) | 두 번 톡톡 쳐야 넘어가기 (중심 PC 만 읽음) |
 | `link.cfg` | `{me, peer, side, port, tls, doubleTap, filePort, keymap, keyRows, ime}` | 연결 설정 |
 | `link.share` | `{clip: bool}` (기본 켬) | 클립보드 공유 |
 | `link.key` / `link.peerPk` / `link.peerName` | hex / hex / string | 파일 채널 장기 키 · 짝 맞춘 상대 |

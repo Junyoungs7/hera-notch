@@ -129,7 +129,7 @@ export function NotchWin() {
   const [enter, setEnter] = useState(false)
   const [devList, setDevs] = useState<Dev[]>(DEMO ? MOCK_DEVS : [])
   const devs = [...devList.filter((d) => d.on), ...devList.filter((d) => !d.on)].slice(0, 3) // 이어진 것부터 3개
-  const [cross, setCross] = useValue('link.enabled', DEMO)
+  const [cross, setCross] = useValue('link.cross', true)
   const [askAlerts, setAskAlerts] = useValue('notch.askAlerts', true)
   const [alerts, setAlerts] = useState<Al[]>([])
   const seen = useRef(new Map<number, number>()) // 묻는 알림 seq → 처음 카드로 보인 때(Date.now) — 6초 접힘 · 0.5초 누름 막이
@@ -331,7 +331,8 @@ export function NotchWin() {
     if (on) flash(`d${d.id}`)
     setCap((c) => (c ? { ...c, t: `${d.name} ${on ? '연결 중' : '연결 해제'}` } : c))
   }
-  // 넘어가기 = 연결 켜기(link.enabled) — store 에 비동기로 쓰이니 잠깐 뒤 Rust 가 다시 읽게
+  // 넘어가기 = 커서만 다른 기기로 넘어감(link.cross). 연결(link.enabled)은 그대로 — 전엔 연결 켜기를 같이 써서 끄면 끊겼다(1.0.3).
+  // store 에 비동기로 쓰이니 잠깐 뒤 Rust 가 다시 읽게
   const toggleCross = () => {
     setCross(!cross)
     if (isTauri) setTimeout(() => void linkApply(), 250)

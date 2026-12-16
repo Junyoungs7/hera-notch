@@ -672,6 +672,9 @@ pub fn run() {
                 if matches!(k, "deco.enabled" | "locator.enabled" | "notch.monitor" | "notch.dwell" | "notch.place") {
                     watch::RECHECK.store(true, Ordering::Relaxed); // 2초 기다리지 않고 바로 적용
                 }
+                if matches!(k, "link.cross" | "link.tap") {
+                    link::apply(); // 넘어가기 · 두 번 톡톡 스위치 → 입력 배치를 바로 다시
+                }
                 if k == "notch.askAlerts" && !ask_alerts(&a) {
                     watch::notch_alert_drop_kind("ask"); // 끄면 떠 있던 허락 알림도 뺌(폰 쪽은 그대로)
                 }
